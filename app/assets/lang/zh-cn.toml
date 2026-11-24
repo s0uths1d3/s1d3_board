@@ -1710,6 +1710,12 @@ delete_failed = "删除失败，模板不存在"
 quick_start = "快捷起点"
 quick_start_hint = "读入锚点后仍可继续微调，不会自动保存。"
 quick_start_loaded = "已读入锚点，可继续微调"
+builtin_hint = "内置配色不可编辑；想定制专属主题，请切换到「自定义」。"
+scheme_desc_default = "暖米色底 + 琥珀主色，默认经典主题。"
+scheme_desc_light = "中性白灰配色，IDEA 风格浅色。"
+scheme_desc_dark = "中性深灰配色，IDEA Darcula 风格。"
+scheme_desc_system = "跟随系统深浅自动切换，下方预览为当前实际生效的配色。"
+swatch_surface = "卡片面"
 
 [theme.groups]
 core = "核心"

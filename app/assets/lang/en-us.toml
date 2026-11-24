@@ -1710,6 +1710,12 @@ delete_failed = "Delete failed: template not found"
 quick_start = "Quick start"
 quick_start_hint = "Anchors load into the editor for further tuning and are not saved automatically."
 quick_start_loaded = "Anchors loaded"
+builtin_hint = "Built-in palettes are read-only; switch to \"Custom\" to create your own theme."
+scheme_desc_default = "Warm beige base with amber accent — the default classic theme."
+scheme_desc_light = "Neutral white-gray palette, IDEA-style light theme."
+scheme_desc_dark = "Neutral dark-gray palette, IDEA Darcula style."
+scheme_desc_system = "Follows system light/dark automatically; the preview below shows the currently active palette."
+swatch_surface = "Surface"
 
 [theme.groups]
 core = "Core"
