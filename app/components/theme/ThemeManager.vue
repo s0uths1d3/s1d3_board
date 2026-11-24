@@ -234,22 +234,22 @@ async function confirmDelete(): Promise<void> {
       <div class="mb-1.5 text-xs text-ink-soft">{{ t('theme.preview_label') }}</div>
       <ThemePreview :tokens="previewTokens" />
 
-      <div class="mt-2 flex flex-wrap gap-2">
-        <span
-            v-for="chip in chips"
-            :key="chip.key"
-            class="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] tabular-nums"
-            :class="chip.pass ? 'border-line text-ink-soft' : 'border-danger/60 text-danger'"
-        >
-          <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: chip.color }" />
-          {{ chip.label }} {{ chip.ratio.toFixed(2) }}:1
-        </span>
-      </div>
-
       <p v-if="corrected" class="mt-1.5 text-[11px] text-ink-faint">{{ t('theme.auto_corrected') }}</p>
       <p v-if="!readable.ok" class="mt-1.5 text-[11px] text-danger">{{ t('theme.apply_blocked') }}</p>
 
-      <div class="mt-3 flex items-center justify-end">
+      <!-- 对比度徽章与应用按钮同行：徽章居左，应用按钮居右 -->
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+              v-for="chip in chips"
+              :key="chip.key"
+              class="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] tabular-nums"
+              :class="chip.pass ? 'border-line text-ink-soft' : 'border-danger/60 text-danger'"
+          >
+            <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: chip.color }" />
+            {{ chip.label }} {{ chip.ratio.toFixed(2) }}:1
+          </span>
+        </div>
         <button
             type="button"
             class="rounded-xl px-4 py-2 text-xs font-medium shadow-soft transition-all duration-300 ease-soft hover:-translate-y-0.5 hover:shadow-float disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none"
@@ -258,6 +258,31 @@ async function confirmDelete(): Promise<void> {
             @click="onApply"
         >
           {{ t('theme.apply') }}
+        </button>
+      </div>
+    </section>
+
+    <!-- 快捷起点：预览区下方，读入锚点后可回看上方预览微调 -->
+    <section class="border-t border-accent pt-4">
+      <h3 class="text-sm text-ink">{{ t('theme.quick_start') }}</h3>
+      <p class="mt-1 text-xs text-ink-faint">{{ t('theme.quick_start_hint') }}</p>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button
+            v-for="preset in quickStarts"
+            :key="preset.id"
+            type="button"
+            class="flex items-center gap-2 rounded-xl border border-line bg-surface-field px-2.5 py-2 text-xs text-ink shadow-xs transition-all duration-300 ease-soft hover:-translate-y-0.5 hover:border-gold/50 hover:shadow-float"
+            @click="onQuickStart(preset.anchors)"
+        >
+          <span class="flex overflow-hidden rounded border border-black/10">
+            <span
+                v-for="(color, ci) in preset.swatches"
+                :key="ci"
+                class="h-3.5 w-2.5"
+                :style="{ backgroundColor: color }"
+            />
+          </span>
+          {{ t(`theme.anchor_presets.${preset.id}`) }}
         </button>
       </div>
     </section>
@@ -323,31 +348,6 @@ async function confirmDelete(): Promise<void> {
           {{ t('theme.save_template') }}
         </button>
         <span class="text-[11px] text-ink-faint">{{ t('theme.same_name_overwrite') }}</span>
-      </div>
-    </section>
-
-    <!-- 快捷起点 -->
-    <section class="border-t border-accent pt-4">
-      <h3 class="text-sm text-ink">{{ t('theme.quick_start') }}</h3>
-      <p class="mt-1 text-xs text-ink-faint">{{ t('theme.quick_start_hint') }}</p>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <button
-            v-for="preset in quickStarts"
-            :key="preset.id"
-            type="button"
-            class="flex items-center gap-2 rounded-xl border border-line bg-surface-field px-2.5 py-2 text-xs text-ink shadow-xs transition-all duration-300 ease-soft hover:-translate-y-0.5 hover:border-gold/50 hover:shadow-float"
-            @click="onQuickStart(preset.anchors)"
-        >
-          <span class="flex overflow-hidden rounded border border-black/10">
-            <span
-                v-for="(color, ci) in preset.swatches"
-                :key="ci"
-                class="h-3.5 w-2.5"
-                :style="{ backgroundColor: color }"
-            />
-          </span>
-          {{ t(`theme.anchor_presets.${preset.id}`) }}
-        </button>
       </div>
     </section>
 
