@@ -1048,6 +1048,11 @@ next_page = "下一页"
 close = "关闭环形气泡"
 page_n = "第 {n} 页"
 parsing = "解析中…"
+badge_original = "原文"
+badge_ai_keyword = "AI 关键词"
+badge_ai_bullet = "AI 要点"
+badge_ai_summary = "AI 总结"
+summary_standard = "依据原文关键词 · 维度：核心语义 · 规范：一句话 ≤60 字，不扩写"
 
 [island]
 copied = "已复制"

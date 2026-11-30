@@ -4,10 +4,15 @@
  * 管线（本地拆分 → AI 分析并入）复用。
  */
 
-/** 环盘片段：一段可粘贴文本 + 产出它的提取器 id（'ai-analysis' = AI 关键词/总结） */
+/** AI 片段类型：决定展示层的徽章文案与总结标准说明 */
+export type RingAiSegmentKind = 'keyword' | 'bullet' | 'summary';
+
+/** 环盘片段：一段可粘贴文本 + 产出它的提取器 id（'ai-analysis' = AI 关键词/要点/总结） */
 export interface RingSegment {
     text: string;
     extractorId: string;
+    /** 仅 AI 片段：区分关键词 / 要点 / 总结，原始片段无此字段 */
+    aiKind?: RingAiSegmentKind;
 }
 
 /** 单页槽位数（环形布局一圈的上限） */
@@ -65,19 +70,19 @@ export function mergeAiSegments(
 ): RingSegment[] {
     const seen = buildSeen(base);
     const added: RingSegment[] = [];
-    const candidates = [
-        ...outcome.keywords,
-        ...(outcome.bullets ?? []),
-        ...(outcome.summary ? [outcome.summary] : []),
+    const candidates: Array<{ text: string; kind: RingAiSegmentKind }> = [
+        ...outcome.keywords.map(text => ({ text, kind: 'keyword' as const })),
+        ...(outcome.bullets ?? []).map(text => ({ text, kind: 'bullet' as const })),
+        ...(outcome.summary ? [{ text: outcome.summary, kind: 'summary' as const }] : []),
     ];
-    for (const text of candidates) {
+    for (const { text, kind } of candidates) {
         if (base.length + added.length >= cap) break;
         const trimmed = text.trim();
         if (!trimmed) continue;
         const key = blankNormalize(trimmed);
         if (!key || seen.has(key)) continue;
         seen.add(key);
-        added.push({ text: trimmed, extractorId: 'ai-analysis' });
+        added.push({ text: trimmed, extractorId: 'ai-analysis', aiKind: kind });
     }
     return added;
 }

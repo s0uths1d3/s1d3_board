@@ -1048,6 +1048,11 @@ next_page = "Next page"
 close = "Close ring bubbles"
 page_n = "Page {n}"
 parsing = "Parsing…"
+badge_original = "Original"
+badge_ai_keyword = "AI keywords"
+badge_ai_bullet = "AI points"
+badge_ai_summary = "AI summary"
+summary_standard = "Basis: source keywords · Focus: core meaning · Rule: one sentence, ≤60 chars, no extrapolation"
 
 [island]
 copied = "Copied"

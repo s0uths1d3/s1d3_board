@@ -8,7 +8,7 @@ import { isTauri } from '~/utils/env';
 import { useI18n } from '~/composables/useI18n';
 import { showImagePreview, hideImagePreview, dismissImagePreview } from '~/composables/useImagePreview';
 import { useTransparentWindow } from '~/composables/useTransparentWindow';
-import type { RingSegment } from '~/src/smart-clip/ringSegments';
+import type { RingAiSegmentKind, RingSegment } from '~/src/smart-clip/ringSegments';
 import type { IslandKind } from '~/composables/useCopyIsland';
 import { FestivalIslandDecor, useIslandFestivalEgg, type IslandEggPayload } from '~/festival-eggs';
 
@@ -37,7 +37,17 @@ const isRingOverlay = mode === 'ring' || mode === 'ring-hub'; // ring-hub 为旧
 
 // ===== 钉住模式 =====
 const pinnedText = ref('');
+/** 钉住片段的 AI 类型：总结片段需在常驻卡片上保留总结标准与类型标记 */
+const pinnedAiKind = ref<RingAiSegmentKind | undefined>(undefined);
 const pinCopied = ref(false);
+/** 钉住卡片的内容类型徽标：AI 片段按关键词/要点/总结标注，原始片段标「原文」 */
+const pinnedBadge = computed(() => {
+  const kind = pinnedAiKind.value;
+  if (kind === 'keyword') return t('bubble.badge_ai_keyword');
+  if (kind === 'bullet') return t('bubble.badge_ai_bullet');
+  if (kind === 'summary') return t('bubble.badge_ai_summary');
+  return t('bubble.badge_original');
+});
 let pinCopiedTimer: ReturnType<typeof setTimeout> | null = null;
 
 // ===== 环形盘（单 overlay，此处仅数据接收与意图转发） =====
@@ -398,7 +408,7 @@ async function pinRingSegment(seg: RingSegment): Promise<void> {
   (window as any).__childOpeningUntil = Date.now() + 600;
   const unReady = await listen('bubble:pin:ready', (ev) => {
     if ((ev.payload as string | undefined) !== label) return;
-    void emitTo(label, 'bubble:pin:data', { text: seg.text });
+    void emitTo(label, 'bubble:pin:data', { text: seg.text, aiKind: seg.aiKind });
     unReady();
   });
   setTimeout(() => unReady(), 5000);
@@ -406,7 +416,7 @@ async function pinRingSegment(seg: RingSegment): Promise<void> {
     url: '/bubble?mode=pin',
     title: 'Pinned',
     width: 300,
-    height: 96,
+    height: seg.aiKind === 'summary' ? 112 : 96,
     resizable: false,
     decorations: false,
     transparent: true,   // 透明窗口：页面根元素自绘圆角（rounded-xl）——不透明窗口在 Win11
@@ -496,8 +506,9 @@ onMounted(async () => {
     // 窗口级 listen（target 绑定本窗口 label）：管理器 emitTo 定向投递只会命中目标窗口。
     // 全局 listen（target=Any）会收到发往**所有** pin 窗口的投递（tauri v2 对 Any 监听器无条件放行），
     // 多个钉住卡片并存时文本互相覆盖——此前环盘气泡内容全部相同的根因。
-    unlisteners.push(await getCurrentWebviewWindow().listen<{ text: string }>('bubble:pin:data', (ev) => {
+    unlisteners.push(await getCurrentWebviewWindow().listen<{ text: string; aiKind?: RingAiSegmentKind }>('bubble:pin:data', (ev) => {
       pinnedText.value = ev.payload.text;
+      pinnedAiKind.value = ev.payload.aiKind;
       void getCurrentWindow().show();
     }));
     // ready 握手：通知创建者本窗口 label（创建者随后 emitTo 定向投递文本）
@@ -692,7 +703,13 @@ onBeforeUnmount(() => {
   <!-- 钉住模式：单片段常驻卡片（灵动岛形态） -->
   <div v-else-if="isPinMode" class="h-screen overflow-hidden rounded-xl border border-line bg-surface shadow-soft">
     <div class="flex items-center justify-between px-3 pt-2">
-      <span class="text-[10px] uppercase tracking-wide text-ink-faint">{{ t('bubble.pinned_title') }}</span>
+      <div class="flex min-w-0 items-center gap-1.5">
+        <span class="shrink-0 text-[10px] uppercase tracking-wide text-ink-faint">{{ t('bubble.pinned_title') }}</span>
+        <span class="shrink-0 rounded px-1 text-[9px] leading-3"
+              :class="pinnedAiKind
+                ? 'bg-gold/15 font-semibold text-gold'
+                : 'border border-line/80 bg-surface-field/60 font-medium text-ink-faint'">{{ pinnedBadge }}</span>
+      </div>
       <button type="button" class="text-ink-faint transition-colors hover:text-danger" @click="closePin">
         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12" />
@@ -703,6 +720,10 @@ onBeforeUnmount(() => {
             class="block w-full px-3 pb-2 pt-1 text-left"
             @click="copyPinned">
       <p class="line-clamp-2 text-xs leading-relaxed text-ink">{{ pinnedText }}</p>
+      <!-- AI 总结钉住后仍需保留总结标准，避免脱离环盘后失去依据说明 -->
+      <p v-if="pinnedAiKind === 'summary'"
+         class="mt-0.5 text-[9px] leading-[1.3] text-ink-faint"
+         :title="t('bubble.summary_standard')">{{ t('bubble.summary_standard') }}</p>
       <p class="mt-1 text-[10px]" :class="pinCopied ? 'text-gold' : 'text-ink-faint'">
         {{ pinCopied ? t('bubble.copied') : t('bubble.click_to_copy') }}
       </p>
