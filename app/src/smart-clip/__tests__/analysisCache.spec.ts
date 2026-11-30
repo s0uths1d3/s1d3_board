@@ -41,7 +41,7 @@ describe('分析缓存归属校验', () => {
         expect(decodeAnalysisCache(raw, '内容内容内容内容内容')).toBeNull();
     });
 
-    it('字段清洗：去空、去脱敏占位符、关键词按上限封顶、要点固定 5 条', () => {
+    it('字段清洗：去空、去脱敏占位符、关键词按上限封顶、要点固定 3 条', () => {
         const parsed = normalizeAnalysisFields({
             keywords: ['k1', ' ', 'k2', '[REDACTED]', 'k3', 'k4', 'k5', 'k6'],
             bullets: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'],
@@ -49,7 +49,7 @@ describe('分析缓存归属校验', () => {
         }, 3);
         expect(parsed).toEqual({
             keywords: ['k1', 'k2', 'k3'],
-            bullets: ['b1', 'b2', 'b3', 'b4', 'b5'],
+            bullets: ['b1', 'b2', 'b3'],
             summary: 's',
         });
         // 未传上限时按兜底上限（20）保留，不再固定截断为 5 条

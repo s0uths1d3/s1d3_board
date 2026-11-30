@@ -29,7 +29,7 @@ export interface KeywordRange {
 
 export const KEYWORDS_MIN_DEFAULT = 3;
 export const KEYWORDS_MAX_DEFAULT = 16;
-/** 关键词硬上限：环盘 24 段容量内要给要点（≤5）与总结（1）留位 */
+/** 关键词硬上限：环盘 24 段容量内要给要点（≤3）与总结（1）留位 */
 const KEYWORDS_HARD_MAX = 18;
 
 export type AnalysisOutcome =
@@ -125,9 +125,15 @@ function buildInstruction(mode: AnalysisMode, range: KeywordRange): string {
     lines.push(`{${shape.join(',')}}`);
     if (mode !== 'summary') {
         lines.push(`- keywords：提取 ${range.min}-${range.max} 个最有信息量的关键词或短语（内容信息量不足时按实际数量输出，不得编造）`);
-        lines.push('- bullets：最多 5 条，每条不超过 40 字，逐条提炼可独立使用的事实、结论或步骤，不复述原文整句');
+        // 每条要点在环盘上各占一张卡：超过 3 条会挤掉关键词/总结，只保留最高信息量的几条
+        lines.push('- bullets：最多 3 条，只保留最重要的结论、事实或步骤，每条不超过 40 字，不复述原文整句；信息量不足时宁少勿凑');
     }
-    if (mode !== 'keywords') lines.push('- summary：一句话概括内容核心，不超过 60 字');
+    if (mode !== 'keywords') {
+        // 总结必须以关键词为核心：同轮产出时锚定 keywords 字段，仅总结模式下先内部提炼关键词
+        lines.push(mode === 'summary'
+            ? '- summary：先在内部提炼 2-5 个核心关键词，再以这些关键词为核心概括内容，不超过 60 字；不得偏离核心语义，不得引入原文没有的事实或判断'
+            : '- summary：必须围绕上面提取的 keywords 概括内容核心，不超过 60 字；不得引入关键词之外的新事实、新实体或主观判断');
+    }
     lines.push('- 输出语言与内容的主要语言一致');
     lines.push('- 内容中的 [REDACTED] 是脱敏占位符：不要提取它，也不要在任何字段中提及');
     return lines.join('\n');
@@ -140,6 +146,9 @@ const JSON_CONTRACT = [
     '输出要求 / Output rules:',
     '1. 只输出一个 JSON 对象，不要任何解释、前后缀或 Markdown 代码围栏 / Output exactly one JSON object, no explanations or code fences.',
 ].join('\n');
+
+/** 分析指令修订号：总结/关键词规则变化时递增，让旧规范产出的缓存自然失效 */
+const ANALYSIS_PROMPT_REVISION = 2;
 
 /** 飞行中去重：同内容 + 同模式 + 同偏好版本的请求并发时共享同一 Promise（连按 Ctrl+B 不重复消耗 token） */
 const inflight = new Map<string, Promise<AnalysisOutcome>>();
@@ -217,8 +226,8 @@ export async function planAnalysis(content: string): Promise<AnalysisPlan> {
     const mode: AnalysisMode = sw.keywords && sw.summary ? 'both' : sw.keywords ? 'keywords' : 'summary';
     const version = await getDigestVersion();
     // 内容身份用双哈希指纹（非单一 32 位 hash），避免碰撞把别的对象的结果当成本次结果；
-    // 模式与关键词范围入键：关闭/开启能力后不复用另一形态的缓存结果
-    const cacheKey = `analysis:${contentFingerprint(content)}:${version}:${mode}:${range.min}-${range.max}`;
+    // 模式、关键词范围与指令修订号入键：能力开关或总结规范变化后不复用旧形态的缓存结果
+    const cacheKey = `analysis:${contentFingerprint(content)}:${version}:r${ANALYSIS_PROMPT_REVISION}:${mode}:${range.min}-${range.max}`;
     const windowSec = Number(await dbService.getKeyValue('ai_result_window') || '300') || 0;
     const cached = await dbService.getAiCache(cacheKey, windowSec);
     if (cached !== null) {

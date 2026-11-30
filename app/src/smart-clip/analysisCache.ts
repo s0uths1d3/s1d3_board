@@ -40,6 +40,9 @@ interface AnalysisCacheEnvelope {
 /** 关键词条数兜底上限（调用方按用户设置传入实际上限） */
 const KEYWORDS_CAP_FALLBACK = 20;
 
+/** 要点条数硬上限：环盘每条要点各占一张卡，超过 3 条会挤占关键词/总结的位置 */
+export const BULLETS_MAX = 3;
+
 /**
  * 结果字段清洗：去空、去脱敏占位符、各字段封顶；三字段全空视为无有效产出。
  * 同时用于「AI 原始输出解析」与「缓存信封校验通过后的结果重建」。
@@ -56,8 +59,8 @@ export function normalizeAnalysisFields(raw: unknown, maxKeywords: number = KEYW
             .filter((k) => !k.includes('[REDACTED]'))
             .slice(0, n);
     const keywords = strings(obj.keywords, maxKeywords);
-    // 要点为可选字段：旧产出无 bullets 时返回 []，行为与改造前一致
-    const bullets = strings(obj.bullets, 5);
+    // 要点为可选字段：旧产出无 bullets 时返回 []；旧缓存里超过 3 条的也在读取时截断
+    const bullets = strings(obj.bullets, BULLETS_MAX);
     const summary = typeof obj.summary === 'string' ? obj.summary.trim() : '';
     // 产出校验：三字段全空 = 失败（不缓存）
     if (keywords.length === 0 && bullets.length === 0 && !summary) return null;
