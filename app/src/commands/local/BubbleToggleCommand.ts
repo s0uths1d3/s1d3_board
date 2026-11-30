@@ -174,6 +174,11 @@ async function parseRingSegments(
   else if (plan?.type === 'cached') notifyIsland({ kind: 'success', text: t('island.ai_done') });
   else if (plan?.type === 'ai') notifyIsland({ kind: 'loading', text: t('island.parsing'), sticky: true });
 
+  // AI 链路：环盘只展示 AI 产出（关键词 / 要点 / 总结），原文已由环心 hub 完整展示，
+  // 不再在环上重复占独立槽位；本地拆分仅用于非 AI 链路兜底
+  if (plan?.type === 'ai') return { segments: [] };
+  if (plan?.type === 'cached') return { segments: mergeAiSegments([], plan.outcome) };
+
   let raw: Array<{ text: string; extractorId?: string }> = [];
   let parseError: string | undefined;
   try {
@@ -193,9 +198,6 @@ async function parseRingSegments(
   if (parseError) {
     notifyIsland({ kind: 'error', text: t('island.parse_failed', { error: aiErrIslandText(parseError) }) });
     return { segments, parseError };
-  }
-  if (plan?.type === 'cached') {
-    segments.push(...mergeAiSegments(segments, plan.outcome));
   }
   return { segments };
 }
@@ -294,11 +296,19 @@ async function openRing(contentOverride?: string): Promise<void> {
   if (!epochAlive(ts)) return;
 
   // ---- 阶段一：本地拆分 → 推数据 → 显示 ----
-  const base = await parseRingSegments(content, await planP);
-  if (!epochAlive(ts)) return;
   const plan = await planP;
-  // 无片段，或仅原文单段且 AI 链路不可用：环盘无分析价值不开环（灵动岛已提示原因）
-  if (base.segments.length === 0 || (base.segments.length <= 1 && plan?.type !== 'ai')) {
+  if (!epochAlive(ts)) return;
+  // 编码/密钥内容：跳过 AI 分析，也不把无意义的编码字符串拆上环（灵动岛已提示原因）。
+  // 环盘展示这类内容既无分析价值，又会把 base64/密钥原样暴露在浮动面板里
+  if (plan?.type === 'skipped' && plan.outcome.reason === 'encoded') {
+    notifyIsland({ kind: 'info', text: useI18n().t('island.ai_skipped_encoded') });
+    return;
+  }
+  const base = await parseRingSegments(content, plan);
+  if (!epochAlive(ts)) return;
+  // 非 AI 链路：无片段或仅原文单段 → 环盘无分析价值不开环（灵动岛已提示原因）。
+  // AI 链路允许空环开环：环心 hub 展示原文 + 解析中，AI 产出到位后补位上环
+  if (plan?.type !== 'ai' && base.segments.length <= 1) {
     await closeRing();
     return;
   }
