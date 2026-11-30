@@ -6,7 +6,7 @@
  * 文字与主色按 WCAG 自动修正明度，修不动的组合阻止应用。
  * 当前配色可直接应用，也可命名保存为模板；快捷起点只读入锚点，不落库。
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import UiColorPicker from '~/components/ui/UiColorPicker.vue';
 import ThemePreview from '~/components/theme/ThemePreview.vue';
 import DeleteConfirm from '~/components/common/DeleteConfirm.vue';
@@ -20,6 +20,7 @@ import {
   DEFAULT_THEME_ANCHORS,
   deriveTokens,
   enforceAnchorReadability,
+  suggestInkFromAccent,
   type ThemeAnchors,
   type ThemeDefinition,
 } from '~/src/theme/themeModel';
@@ -42,6 +43,11 @@ const {
 } = useTheme();
 
 const draft = reactive<ThemeAnchors>({ ...DEFAULT_THEME_ANCHORS });
+/**
+ * 文字色是否已被手动指定：未手动时随底色/主色自动建议（取点缀色中对比度最合适的明度），
+ * 手动改过之后以手动值为准，不再被自动建议覆盖。
+ */
+const inkManual = ref(false);
 const templateName = ref('');
 const activeField = ref<keyof ThemeAnchors | ''>('');
 /** 待删除模板：非空时显示删除确认框 */
@@ -57,16 +63,28 @@ const anchorFields = computed(() => [
 const activeColor = computed({
   get: () => (activeField.value ? draft[activeField.value] : ''),
   set: (v: string) => {
-    if (activeField.value) draft[activeField.value] = v;
+    if (!activeField.value) return;
+    draft[activeField.value] = v;
+    // 取色器改文字色同样视为手动指定，避免随后被自动建议覆盖
+    if (activeField.value === 'ink') inkManual.value = true;
+    liveEditing.value = true;
   },
 });
 
 const anchorPalette = [
-  '#f3ede1', '#e9efe3', '#edf1f8', '#ffffff', '#1e1b16',
-  '#c4442b', '#2f5d3a', '#33518f', '#8a5a2b', '#d4c9b8',
+  // 中性 / 底色系
+  '#f7f3ec', '#f3ede1', '#e9efe3', '#edf1f8', '#ffffff', '#e3e6ea', '#d4c9b8', '#c9b28c',
+  // 暖色系
+  '#c4442b', '#b05c5c', '#c9772e', '#8a5a2b', '#a3822f',
+  // 绿 / 青 / 蓝
+  '#6f8a55', '#2f5d3a', '#2c7a7b', '#33518f', '#4a5fa5',
+  // 紫 / 粉 / 墨
+  '#6d2196', '#8a4b7c', '#1e1b16',
 ];
 
 const hexValid = computed(() => isValidHex(draft.bg) && isValidHex(draft.accent) && isValidHex(draft.ink));
+/** 自动建议的文字色：以点缀色为底，选与底色/卡片面对比度达标且最接近原色的明度 */
+const suggestedInk = computed(() => suggestInkFromAccent({ bg: draft.bg, accent: draft.accent }, 'light'));
 const readable = computed(() => enforceAnchorReadability(draft, 'light'));
 const previewTokens = computed(() =>
   deriveTokens(buildAnchorTokens(readable.value.anchors, 'light'), 'light'),
@@ -80,6 +98,27 @@ const chips = computed(() => [
 const canApply = computed(() => hexValid.value && readable.value.ok);
 const corrected = computed(() => readable.value.correctedText || readable.value.correctedAccent);
 
+/**
+ * 编辑时实时应用到全窗口（防抖）：自定义主题生效期间改锚点，
+ * 全局文字/控件立即跟随，不必先点「应用」才能看到效果。
+ * 只作用于已启用的自定义主题，避免在其它配色下误切到 custom。
+ */
+const liveEditing = ref(false);
+let liveTimer: ReturnType<typeof setTimeout> | null = null;
+watch(readable, () => {
+  if (!liveEditing.value || !customActive.value || !canApply.value) return;
+  if (liveTimer) clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    // 先标记为当前工作主题，避免 activeTheme 更新后回读草稿造成抖动
+    loadedId = WORKING_THEME_ID;
+    void applyAnchors({ ...readable.value.anchors });
+  }, 300);
+}, { deep: true });
+onBeforeUnmount(() => {
+  if (liveTimer) clearTimeout(liveTimer);
+});
+
 const quickStarts = computed(() =>
   THEME_ANCHOR_PRESETS.map((preset) => ({
     ...preset,
@@ -91,6 +130,18 @@ const quickStarts = computed(() =>
   })),
 );
 
+/**
+ * 载入锚点时判定文字色来源：与自动建议一致 → 继续自动跟随；
+ * 仍是历史默认墨色（从未手动调过文字色）→ 也按自动处理，改用当前配色的点缀色；
+ * 其余值 → 视为手动指定，原样保留。
+ */
+function syncInkManual(anchors: ThemeAnchors): void {
+  const ink = normalizeHex(anchors.ink);
+  const suggestion = normalizeHex(suggestInkFromAccent(anchors, 'light'));
+  const legacyDefault = normalizeHex(DEFAULT_THEME_ANCHORS.ink);
+  inkManual.value = !!ink && ink !== suggestion && ink !== legacyDefault;
+}
+
 // 启用中的主题变化时读回锚点；同一 ID 内的草稿编辑不被覆盖
 watch([ready, activeTheme], () => {
   if (!ready.value) return;
@@ -98,12 +149,33 @@ watch([ready, activeTheme], () => {
   const id = theme?.id ?? '';
   if (id === loadedId) return;
   loadedId = id;
-  if (!theme) return;
-  const anchors = anchorsFromTheme(theme, 'light');
+  const anchors = theme ? anchorsFromTheme(theme, 'light') : { ...DEFAULT_THEME_ANCHORS };
   draft.bg = anchors.bg;
   draft.accent = anchors.accent;
-  draft.ink = anchors.ink;
+  if (theme) {
+    syncInkManual(anchors);
+    draft.ink = inkManual.value ? anchors.ink : suggestInkFromAccent(anchors, 'light');
+  } else {
+    // 新草稿：文字色默认取当前配色下最合适的点缀色明度
+    inkManual.value = false;
+    draft.ink = suggestInkFromAccent(anchors, 'light');
+  }
+  // 外部切换主题（应用模板 / 跨窗口同步）不算编辑，避免自动写回工作主题
+  liveEditing.value = false;
 }, { immediate: true });
+
+// 底色/主色变化：未手动指定文字色时自动跟随建议值（输入到一半的非法色值不参与）
+watch([() => draft.bg, () => draft.accent], () => {
+  if (inkManual.value) return;
+  if (!isValidHex(draft.bg) || !isValidHex(draft.accent)) return;
+  draft.ink = suggestedInk.value;
+});
+
+/** 手动编辑锚点输入框：文字色一旦手改即锁定为手动值 */
+function onAnchorInput(key: keyof ThemeAnchors): void {
+  liveEditing.value = true;
+  if (key === 'ink') inkManual.value = true;
+}
 
 /** 操作反馈 → 灵动岛（屏幕顶部全局胶囊），与应用其余反馈通道一致 */
 function notify(text: string, kind: IslandKind = 'success'): void {
@@ -129,6 +201,9 @@ function onQuickStart(anchors: ThemeAnchors): void {
   draft.bg = anchors.bg;
   draft.accent = anchors.accent;
   draft.ink = anchors.ink;
+  // 快捷起点自带文字色：视为已手动指定，后续改主色不再自动覆盖
+  syncInkManual(anchors);
+  liveEditing.value = true;
   activeField.value = '';
   notify(t('theme.quick_start_loaded'));
 }
@@ -142,6 +217,12 @@ async function onApply(): Promise<void> {
   draft.bg = anchors.bg;
   draft.accent = anchors.accent;
   draft.ink = anchors.ink;
+  // 手动点「应用」时取消待执行的实时应用，避免重复写入
+  if (liveTimer) {
+    clearTimeout(liveTimer);
+    liveTimer = null;
+  }
+  liveEditing.value = false;
   await applyAnchors(anchors);
   loadedId = WORKING_THEME_ID;
   notify(t('theme.apply_done'));
@@ -207,6 +288,7 @@ async function confirmDelete(): Promise<void> {
                 maxlength="7"
                 spellcheck="false"
                 class="min-w-0 flex-1 bg-transparent font-mono text-[11px] uppercase tracking-wide text-ink focus:outline-hidden"
+                @input="onAnchorInput(field.key)"
             />
             <button
                 type="button"

@@ -10,6 +10,7 @@ import {
   enforceAnchorReadability,
   normalizeTheme,
   normalizeTokens,
+  suggestInkFromAccent,
   themeFromAnchors,
 } from '../themeModel';
 import { contrastRatio } from '../colorUtils';
@@ -101,6 +102,23 @@ describe('themeModel', () => {
     const tokens = deriveTokens(buildAnchorTokens(readable.anchors, 'light'), 'light');
     expect(contrastRatio(tokens.ink, tokens.surface)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.accent, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('suggestInkFromAccent：点缀色可读时原样作为文字色', () => {
+    const suggested = suggestInkFromAccent({ bg: '#edf1f8', accent: '#33518f' }, 'light');
+    const readable = enforceAnchorReadability({ bg: '#edf1f8', accent: '#33518f', ink: '#33518f' }, 'light');
+    expect(suggested).toBe(readable.anchors.ink);
+    const tokens = deriveTokens(buildAnchorTokens({ bg: '#edf1f8', accent: '#33518f', ink: suggested }, 'light'), 'light');
+    expect(contrastRatio(tokens.ink, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('suggestInkFromAccent：点缀色过浅时沿明度轴选最接近的可读值', () => {
+    const suggested = suggestInkFromAccent({ bg: '#ffffff', accent: '#f0f0f0' }, 'light');
+    expect(suggested).not.toBe('#f0f0f0');
+    const tokens = deriveTokens(buildAnchorTokens({ bg: '#ffffff', accent: '#f0f0f0', ink: suggested }, 'light'), 'light');
+    expect(contrastRatio(tokens.ink, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+    // 保留原色相（灰色系仍为灰）
+    expect(suggested).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   it('themeFromAnchors 生成浅/深双变体，且可读回三锚点', () => {

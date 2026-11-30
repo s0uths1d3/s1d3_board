@@ -142,6 +142,17 @@ export function enforceAnchorReadability(anchors: ThemeAnchors, variant: ThemeVa
   };
 }
 
+/**
+ * 自定义主题的文字色建议：以点缀色（主色）为基准，沿明度轴选与底色/卡片面
+ * 对比度达标且最接近原色的明度。内置三套配色不走这里，各自保留固定墨色。
+ */
+export function suggestInkFromAccent(
+  anchors: Pick<ThemeAnchors, 'bg' | 'accent'>,
+  variant: ThemeVariant = 'light',
+): string {
+  return enforceAnchorReadability({ bg: anchors.bg, accent: anchors.accent, ink: anchors.accent }, variant).anchors.ink;
+}
+
 /** 由三锚点构造某一变体的基础令牌（其余令牌交给 deriveTokens 派生） */
 export function buildAnchorTokens(anchors: ThemeAnchors, variant: ThemeVariant): ThemeTokens {
   const bg = normalizeHex(anchors.bg) ?? DEFAULT_THEME_ANCHORS.bg;
