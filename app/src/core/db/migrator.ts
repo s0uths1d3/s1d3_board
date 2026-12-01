@@ -175,6 +175,22 @@ async function ensureFeatureColumns(db: SqlDatabase) {
                 updated_at text DEFAULT CURRENT_TIMESTAMP
             )
         `);
+        // 常用剪贴分组表兜底（对应 Rust v24）：旧二进制下分组管理查询报 no such table
+        await db.execute(`
+            CREATE TABLE IF NOT EXISTS pinned_groups
+            (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                name       TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+        await db.execute(`
+            INSERT INTO pinned_groups (name, sort_order, is_default)
+            SELECT '主分组', 0, 1 WHERE NOT EXISTS (SELECT 1 FROM pinned_groups)
+        `);
     } catch (e) {
         console.warn('[db] 兜底建表 app_usage/app_icons/clip_templates/clip_habits/clip_ai_cache 失败:', e);
     }
@@ -205,6 +221,8 @@ async function ensureFeatureColumns(db: SqlDatabase) {
         { table: 'clipboard', column: 'qr_text', ddl: 'ALTER TABLE clipboard ADD COLUMN qr_text TEXT' },
         // 富文本正文（HTML）：html 类型条目的原始 HTML（content 保持纯文本语义）
         { table: 'clipboard', column: 'html_content', ddl: 'ALTER TABLE clipboard ADD COLUMN html_content TEXT' },
+        // 常用剪贴所属分组（v24）：分组管理查询/写入依赖该列
+        { table: 'pinned_clip', column: 'group_id', ddl: 'ALTER TABLE pinned_clip ADD COLUMN group_id INTEGER NOT NULL DEFAULT 1' },
         // 常用剪贴板条目标签（tags 存 JSON 字符串数组，应用层解析）
         { table: 'pinned_clip', column: 'tags', ddl: 'ALTER TABLE pinned_clip ADD COLUMN tags TEXT' },
         // 待办功能扩展六列（对应 Rust v19）：循环规则 / 子任务父 id / 标签 / 手动排序 / 软删 / 链接

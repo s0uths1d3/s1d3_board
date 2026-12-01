@@ -1,4 +1,4 @@
-import type { ClipboardData,Note,Todo,PinnedClip,ClipScheme } from "../entities";
+import type { ClipboardData,Note,Todo,PinnedClip,ClipScheme, PinnedGroup } from "../entities";
 import { appConnection } from "../core/db/appConnection";
 import { runDatabaseMigrations } from "../core/db/migrator";
 import { createSettingsRepository, type SettingsRepository } from "../core/db/repositories/settingsRepository";
@@ -14,6 +14,7 @@ import type { PageQuery } from "../core/db/sql";
 import statsService from "~/src/statistics/statsService";
 import { dateRangeToMs } from "~/src/statistics/chartMath";
 import { startClipboardListener, suppressUseCountBump } from "../clipboard/clipboardListener";
+import { getActivePinnedGroupId } from "../pinned/activeGroup";
 
 /**
  * 数据库服务门面：
@@ -161,9 +162,10 @@ class DatabaseService {
 
     // ===== 常用剪贴（pinned_clip）=====
 
+    /** 常用剪贴列表：默认只取当前分组（分组间互不干扰） */
     public async fetchPinnedClips(page?: PageQuery): Promise<PinnedClip[]> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.fetchPinnedClips(page);
+        return this.pinnedClip.fetchPinnedClips(page, getActivePinnedGroupId());
     }
 
     public async fetchPinnedClip(id: number): Promise<PinnedClip | undefined> {
@@ -171,9 +173,10 @@ class DatabaseService {
         return this.pinnedClip.fetchPinnedClip(id);
     }
 
+    /** 新增常用剪贴：写入当前分组（Ctrl+U 添加/复制添加均落当前组） */
     public async insertPinnedClip(content: string, type: 'text' | 'image', name?: string, source?: string): Promise<void> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.insertPinnedClip(content, type, name, source);
+        return this.pinnedClip.insertPinnedClip(content, type, name, source, getActivePinnedGroupId());
     }
 
     /** 批量回填常用剪贴手动顺序（拖拽重排落位） */
@@ -182,9 +185,10 @@ class DatabaseService {
         return this.pinnedClip.updatePinnedClipSortOrder(items);
     }
 
+    /** 内容查重：限定当前分组（不同分组可各自保留同一条内容） */
     public async isPinnedContentExist(content: string, type: 'text' | 'image'): Promise<boolean> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.isPinnedContentExist(content, type);
+        return this.pinnedClip.isPinnedContentExist(content, type, getActivePinnedGroupId());
     }
 
     /** 更新常用剪贴项：tags 可选（undefined=不变，null/''=清空，tags 数组序列化 JSON） */
@@ -202,6 +206,35 @@ class DatabaseService {
     public async deletePinnedClip(id: number): Promise<void> {
         await this.ensureDbInitialized();
         return this.pinnedClip.deletePinnedClip(id);
+    }
+
+    // ===== 常用剪贴分组 =====
+
+    /** 分组列表（按 sort_order 升序，含各组条目数） */
+    public async listPinnedGroups(): Promise<PinnedGroup[]> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.listPinnedGroups();
+    }
+
+    public async createPinnedGroup(name: string): Promise<PinnedGroup> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.createPinnedGroup(name);
+    }
+
+    public async renamePinnedGroup(id: number, name: string): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.renamePinnedGroup(id, name);
+    }
+
+    public async reorderPinnedGroups(orderedIds: number[]): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.reorderPinnedGroups(orderedIds);
+    }
+
+    /** 删除分组：move = 组内内容迁移到 targetId；delete = 内容一起删除 */
+    public async deletePinnedGroup(id: number, mode: 'move' | 'delete', targetId?: number): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.deletePinnedGroup(id, mode, targetId);
     }
 
     /**

@@ -503,6 +503,33 @@ ALTER TABLE daily_stat ADD COLUMN tab_calendar INTEGER NOT NULL DEFAULT 0;
 -- 截图（snip）成功次数：独立于 clip_image 的截图动作计数（.docs/screenshot-spec.md P1-T5）
 ALTER TABLE daily_stat ADD COLUMN clip_screenshot INTEGER NOT NULL DEFAULT 0;
                             "#
+                        },
+                        Migration {
+                            version: 24,
+                            description: "Create pinned_groups and add pinned_clip.group_id",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 常用剪贴分组：分组独立存放常用剪贴内容，可重命名 / 排序 / 删除；默认提供一个主分组
+CREATE TABLE IF NOT EXISTS pinned_groups
+(
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 初始默认分组（幂等：仅当表内无任何分组时插入）
+INSERT INTO pinned_groups (name, sort_order, is_default)
+SELECT '主分组', 0, 1
+WHERE NOT EXISTS (SELECT 1 FROM pinned_groups);
+
+-- 条目归属：存量数据统一归入默认分组 1
+ALTER TABLE pinned_clip ADD COLUMN group_id INTEGER NOT NULL DEFAULT 1;
+
+CREATE INDEX IF NOT EXISTS idx_pinned_group ON pinned_clip (group_id, sort_order);
+                            "#
                         }
     ]
 }

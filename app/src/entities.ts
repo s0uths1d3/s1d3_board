@@ -35,8 +35,24 @@ export interface PinnedClip {
     pinned_at?: string;
     /** 条目标签（DB 存 JSON 字符串数组，应用层解析；空数组/未设置可空） */
     tags?: string | null;
+    /** 所属分组 id（pinned_groups.id；存量数据归入默认主分组 1） */
+    group_id?: number;
     created_at: string;
     updated_at: string;
+}
+
+/** 常用剪贴分组（pinned_groups 表）：分组独立存放常用剪贴内容，可重命名 / 排序 / 删除 */
+export interface PinnedGroup {
+    id: number;
+    name: string;
+    /** 展示顺序（升序） */
+    sort_order: number;
+    /** 是否默认主分组（1 = 是） */
+    is_default: number;
+    /** 组内条目数（listPinnedGroups 聚合返回；其它查询可省略） */
+    count?: number;
+    created_at?: string;
+    updated_at?: string;
 }
 
 /** 自定义提醒规则：按百分比（剩余时长比例）/ 按时间（提前分钟数）/ 指定时刻 */

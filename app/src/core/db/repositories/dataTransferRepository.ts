@@ -25,6 +25,7 @@ export interface DataBundle {
     exported_at: string;
     tables: {
         clipboard: Row[];
+        pinned_groups: Row[];
         note: Row[];
         todo: Row[];
         pinned_clip: Row[];
@@ -35,7 +36,7 @@ export interface DataBundle {
 
 type Row = Record<string, unknown>;
 
-const EXPORT_TABLES = ['clipboard', 'note', 'todo', 'pinned_clip', 'daily_stat', 'app_usage'] as const;
+const EXPORT_TABLES = ['pinned_groups', 'clipboard', 'note', 'todo', 'pinned_clip', 'daily_stat', 'app_usage'] as const;
 
 /** 图片内容参与的表（导入时 dataUrl → 落盘重建 imgfile: 引用） */
 const IMAGE_TABLES = ['clipboard', 'pinned_clip'] as const;
@@ -104,6 +105,7 @@ export function createDataTransferRepository({ conn }: { conn: DatabaseConnectio
             // 替换式恢复：先清空再整批写入（与 clearDatabase 不同的是不动 sqlite_sequence——
             // 导入行自带原 id，后续自增以 max(id) 继续即可）
             await db.execute('DELETE FROM clipboard');
+            await db.execute('DELETE FROM pinned_groups');
             await db.execute('DELETE FROM note');
             await db.execute('DELETE FROM todo');
             await db.execute('DELETE FROM pinned_clip');
@@ -112,6 +114,14 @@ export function createDataTransferRepository({ conn }: { conn: DatabaseConnectio
             for (const name of EXPORT_TABLES) {
                 await insertRows(name, ((bundle.tables[name] ?? []) as Row[]));
             }
+            // 兼容不含分组表的旧备份包：至少补一个默认主分组，
+            // 并把指向不存在分组的常用剪贴归入该组（避免导入后条目在界面上不可见）
+            await db.execute(
+                "INSERT INTO pinned_groups (id, name, sort_order, is_default) SELECT 1, '主分组', 0, 1 WHERE NOT EXISTS (SELECT 1 FROM pinned_groups)"
+            );
+            await db.execute(
+                "UPDATE pinned_clip SET group_id = (SELECT MIN(id) FROM pinned_groups) WHERE group_id NOT IN (SELECT id FROM pinned_groups)"
+            );
         },
     };
 }
