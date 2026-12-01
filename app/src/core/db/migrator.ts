@@ -186,6 +186,9 @@ async function ensureFeatureColumns(db: SqlDatabase) {
         { table: 'daily_stat', column: 'todo_reminded', ddl: 'ALTER TABLE daily_stat ADD COLUMN todo_reminded INTEGER NOT NULL DEFAULT 0' },
         { table: 'daily_stat', column: 'todo_chars', ddl: 'ALTER TABLE daily_stat ADD COLUMN todo_chars INTEGER NOT NULL DEFAULT 0' },
         { table: 'daily_stat', column: 'tab_app_usage', ddl: 'ALTER TABLE daily_stat ADD COLUMN tab_app_usage INTEGER NOT NULL DEFAULT 0' },
+        // 日历 Tab 访问统计（Rust 迁移 v22 对应的前端 wanted 兜底）：
+        // 旧可执行文件未跑 v22 时，统计查询/落库会因缺列直接报错
+        { table: 'daily_stat', column: 'tab_calendar', ddl: 'ALTER TABLE daily_stat ADD COLUMN tab_calendar INTEGER NOT NULL DEFAULT 0' },
         // 智能剪贴板统计：AI 分析成功次数 / 剪切（Ctrl+X）成功次数
         { table: 'daily_stat', column: 'ai_analysis', ddl: 'ALTER TABLE daily_stat ADD COLUMN ai_analysis INTEGER NOT NULL DEFAULT 0' },
         { table: 'daily_stat', column: 'clip_cut', ddl: 'ALTER TABLE daily_stat ADD COLUMN clip_cut INTEGER NOT NULL DEFAULT 0' },
