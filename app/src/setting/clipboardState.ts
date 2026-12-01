@@ -6,7 +6,6 @@
  */
 import { computed, ref, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
 import dbService from '~/src/db/dbService';
 import statsService from '~/src/statistics/statsService';
 import {
@@ -27,32 +26,6 @@ import {
   addIgnoredApp, removeIgnoredApp,
 } from '~/composables/useIgnoredApps';
 import { useI18n } from '~/composables/useI18n';
-import {
-  SNIP_MASK_OPACITY_DEFAULT,
-  ensureSnipSettingsLoaded,
-  setSnipAutoCopy,
-  setSnipAutoHistory,
-  setSnipCaptureCursor,
-  setSnipCaptureScope,
-  setSnipDelaySec,
-  setSnipEnabled,
-  setSnipFormat,
-  setSnipMaskOpacity,
-  setSnipOcrLang,
-  setSnipSaveDir,
-  setSnipUploadUrl,
-  useSnipAutoCopy,
-  useSnipAutoHistory,
-  useSnipCaptureCursor,
-  useSnipCaptureScope,
-  useSnipDelaySec,
-  useSnipEnabled,
-  useSnipFormat,
-  useSnipMaskOpacity,
-  useSnipOcrLang,
-  useSnipSaveDir,
-  useSnipUploadUrl,
-} from '~/src/snip/snipSettings';
 
 const { t } = useI18n();
 
@@ -65,9 +38,6 @@ export const CLIPBOARD_ITEM_IDS: ReadonlySet<string> = new Set([
   'clipboard_limit', 'image_limit', 'clip_retention', 'popup_position',
   'tooltip_window', 'tooltip_wrap', 'paste_restore_clipboard',
   'privacy_pause', 'sensitive_filter', 'ignored_apps',
-  'snip_enabled', 'snip_auto_copy', 'snip_auto_history', 'snip_delay',
-  'snip_capture_cursor', 'snip_capture_scope', 'snip_ocr_lang', 'snip_upload_url',
-  'snip_format', 'snip_mask_opacity', 'snip_save_dir',
 ]);
 
 export function isClipboardItemId(id: string): boolean {
@@ -316,109 +286,6 @@ export {
   appIcons, appInitial, appSuggestOpen, appInputSuggestions, pickAppSuggestion,
 };
 
-// ===== 截图（snip）：开关 / 自动复制 / 自动入历史 / 保存格式 / 遮罩暗度 / 默认目录 =====
-const snipEnabled = useSnipEnabled();
-const snipAutoCopy = useSnipAutoCopy();
-const snipAutoHistory = useSnipAutoHistory();
-const snipFormat = useSnipFormat();
-const snipSaveDir = useSnipSaveDir();
-const snipCaptureCursor = useSnipCaptureCursor();
-const snipCaptureScope = useSnipCaptureScope();
-const snipCaptureScopeLabel = computed(() => t(
-  snipCaptureScope.value === 'cursor'
-    ? 'setting.general.snip_capture_scope_cursor'
-    : 'setting.general.snip_capture_scope_all',
-));
-const snipCaptureScopeOptions = computed(() => [
-  { value: 'all', label: t('setting.general.snip_capture_scope_all') },
-  { value: 'cursor', label: t('setting.general.snip_capture_scope_cursor') },
-]);
-const snipOcrLangInput = ref('');
-const snipUploadUrlInput = ref('');
-const snipDelayInput = ref('');
-const snipMaskOpacityInput = ref('');
-const snipSaveDirInput = ref('');
-const snipFormatOptions = [
-  { value: 'png', label: 'PNG' },
-  { value: 'jpeg', label: 'JPEG' },
-];
-const snipFormatLabel = computed(() =>
-  snipFormatOptions.find((o) => o.value === snipFormat.value)?.label ?? '',
-);
-async function onSnipEnabledToggle(val: boolean) {
-  await setSnipEnabled(val);
-  showHint(val ? t('setting.general.snip_enabled_on') : t('setting.general.snip_enabled_off'));
-}
-async function onSnipAutoCopyToggle(val: boolean) {
-  await setSnipAutoCopy(val);
-  showHint(val ? t('setting.general.snip_auto_copy_on') : t('setting.general.snip_auto_copy_off'));
-}
-async function onSnipAutoHistoryToggle(val: boolean) {
-  await setSnipAutoHistory(val);
-  showHint(val ? t('setting.general.snip_auto_history_on') : t('setting.general.snip_auto_history_off'));
-}
-async function onSnipCaptureCursorToggle(val: boolean) {
-  await setSnipCaptureCursor(val);
-  showHint(val ? t('setting.general.snip_capture_cursor_on') : t('setting.general.snip_capture_cursor_off'));
-}
-async function saveSnipDelay() {
-  const n = Number(snipDelayInput.value);
-  await setSnipDelaySec(Number.isFinite(n) ? n : 0);
-  snipDelayInput.value = String(useSnipDelaySec().value);
-  showHint(t('setting.general.snip_delay_saved'));
-}
-async function selectSnipFormat(value: string) {
-  if (value === snipFormat.value) return;
-  await setSnipFormat(value === 'jpeg' ? 'jpeg' : 'png');
-  showHint(t('setting.general.snip_format_saved', { name: snipFormatLabel.value }));
-}
-async function saveSnipMaskOpacity() {
-  const n = Number(snipMaskOpacityInput.value);
-  await setSnipMaskOpacity(Number.isFinite(n) ? n : SNIP_MASK_OPACITY_DEFAULT);
-  snipMaskOpacityInput.value = String(useSnipMaskOpacity().value);
-  showHint(t('setting.general.snip_mask_opacity_saved'));
-}
-async function saveSnipSaveDir() {
-  await setSnipSaveDir(snipSaveDirInput.value.trim());
-  showHint(t('setting.general.snip_save_dir_saved'));
-}
-/** 浏览选择默认保存目录（dialog 目录选择；取消不动现值） */
-async function pickSnipSaveDir() {
-  const dir = await open({ directory: true }).catch(() => null);
-  if (!dir || typeof dir !== 'string') return;
-  snipSaveDirInput.value = dir;
-  await setSnipSaveDir(dir);
-  showHint(t('setting.general.snip_save_dir_saved'));
-}
-/** 框选捕获范围：all = 全部显示器并集（可跨屏框选）；cursor = 仅光标所在屏 */
-async function selectSnipCaptureScope(value: string) {
-  const scope = value === 'cursor' ? 'cursor' : 'all';
-  if (scope === snipCaptureScope.value) return;
-  await setSnipCaptureScope(scope);
-  showHint(t('setting.general.snip_capture_scope_saved'));
-}
-/** OCR 识别语言（BCP-47，如 zh-Hans-CN / en-US；留空 = 系统默认语言） */
-async function saveSnipOcrLang() {
-  await setSnipOcrLang(snipOcrLangInput.value.trim());
-  snipOcrLangInput.value = useSnipOcrLang().value;
-  showHint(t('setting.general.snip_ocr_lang_saved'));
-}
-/** 上传地址（https；留空 = 隐藏截图工具栏「上传」入口） */
-async function saveSnipUploadUrl() {
-  await setSnipUploadUrl(snipUploadUrlInput.value.trim());
-  snipUploadUrlInput.value = useSnipUploadUrl().value;
-  showHint(t('setting.general.snip_upload_url_saved'));
-}
-export {
-  snipEnabled, snipAutoCopy, snipAutoHistory, snipFormat, snipSaveDir,
-  snipCaptureCursor, snipCaptureScope, snipCaptureScopeLabel, snipCaptureScopeOptions,
-  snipOcrLangInput, snipUploadUrlInput, snipDelayInput, snipMaskOpacityInput, snipSaveDirInput,
-  snipFormatOptions, snipFormatLabel,
-  onSnipEnabledToggle, onSnipAutoCopyToggle, onSnipAutoHistoryToggle, onSnipCaptureCursorToggle,
-  saveSnipDelay, selectSnipFormat, saveSnipMaskOpacity, saveSnipSaveDir, pickSnipSaveDir,
-  selectSnipCaptureScope, saveSnipOcrLang, saveSnipUploadUrl,
-};
-
 // ===== 图片缓存占用可视化 + 手动清理（上次做的磁盘清理策略缺闭环：填了上限但看不到实际占用）=====
 const imageCacheUsedBytes = ref<number | null>(null);
 const imageCacheCleaning = ref(false);
@@ -582,13 +449,6 @@ export function ensureClipboardSettingsLoaded(): Promise<void> {
       clipRetentionDays.value = (await dbService.getKeyValue('clip_retention_days')) || '';
       // 粘贴后恢复原剪贴板开关（默认关闭）
       pasteRestoreEnabled.value = (await dbService.getKeyValue('paste_restore_clipboard')) === '1';
-      // 截图（snip）：设置一次性加载（遮罩暗度/目录/延时的输入框需同步字符串快照）
-      await ensureSnipSettingsLoaded();
-      snipMaskOpacityInput.value = String(useSnipMaskOpacity().value);
-      snipSaveDirInput.value = useSnipSaveDir().value;
-      snipDelayInput.value = String(useSnipDelaySec().value);
-      snipOcrLangInput.value = useSnipOcrLang().value;
-      snipUploadUrlInput.value = useSnipUploadUrl().value;
       // 图片缓存磁盘占用查询（失败显示统计中占位，不阻塞其余设置恢复）
       void refreshImageCacheUsage();
     })().catch(() => { /* 加载失败保持默认值 */ });

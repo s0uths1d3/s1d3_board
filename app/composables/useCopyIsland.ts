@@ -34,28 +34,8 @@ import { tryCaptureClipboardImage } from '~/src/clipboard/clipboardListener';
 
 const setting = createBooleanSetting('island_enabled', true);
 
-/**
- * 截图会话进行中（主窗口标记）：覆盖窗打开期间岛「不弹窗显示」——岛是 alwaysOnTop，
- * 会比截图覆盖窗层级更高，挡住选区/工具条（用户实测）。历史落库/统计/出站事件照常，
- * 截图内的即时反馈由覆盖窗内 toast 承担（见 snipManager setSnipSessionActive）。
- */
-let snipSessionActive = false;
-
-/** 岛窗口 label（与 ISLAND_LABEL 一致，提前声明供会话标记隐藏用） */
+/** 岛窗口 label（与 ISLAND_LABEL 一致） */
 const ISLAND_WINDOW_LABEL = 'clipboard-bubble-island';
-
-/**
- * 标记截图会话开始/结束（snipManager 调用，主窗口上下文）。
- * 开始时一并收起停留中的岛；结束时恢复弹窗。直接调用而非事件，
- * 避免「确认截图 → 关会话 → 弹岛」链路上事件异步导致确认岛被吞。
- */
-export function setSnipSessionActive(active: boolean): void {
-  snipSessionActive = active;
-  if (!active || !isTauri()) return;
-  void WebviewWindow.getByLabel(ISLAND_WINDOW_LABEL)
-    .then((w) => w?.hide())
-    .catch(() => {});
-}
 
 if (isTauri()) {
   // 子窗口的 notifyIsland 请求（子窗口没有岛链路/数据库初始化，统一交主窗口执行）
@@ -295,18 +275,6 @@ export function notifyIsland(payload: IslandShowPayload): void {
   void showIsland(payload);
 }
 
-/** 截图完成弹岛（snip 确认流程专用）：kind=screenshot「已截图」+ 裁剪图缩略图直显。
- *  与 island:copy 分流——截图不走"已复制"语义（调用方已把回捕弹岛抑制），岛历史
- *  条目类型亦为 screenshot（缩略图落库走 emitIslandShow 既有 56px 降档管线）。 */
-export function notifySnipIsland(payload: { thumb?: string; qrText?: string; imageRef: string }): void {
-  void showIsland({
-    kind: 'screenshot',
-    text: payload.qrText ?? undefined,
-    thumb: payload.thumb ?? undefined,
-    imageRef: payload.imageRef,
-  });
-}
-
 // ===== 全局粘贴感知（Rust 全局 Ctrl+V 钩子 → island:paste-detected）=====
 // 用户在任意应用按 Ctrl+V 粘贴时：文本/图片内容随岛事件下发（与复制一致渲染缩略图/预览），
 // 并按文本精确匹配剪贴板历史 +1 使用次数（图片 base64 编码不稳定，无法可靠匹配，不计数）。
@@ -496,8 +464,7 @@ async function positionIsland(win: WebviewWindow): Promise<void> {
 async function emitIslandShow(payload: IslandShowPayload): Promise<void> {
   // 显示链路（总开关开启时）：确保窗口就绪并定位；关闭时跳过建窗——
   // 总开关只关显示，下方历史/统计/出站事件（island:show → Rust 桥 → SSE/Webhook）始终工作。
-  // 截图会话进行中同样只入历史/出站、不弹窗（岛 alwaysOnTop 会压住截图覆盖窗）。
-  if (setting.enabled.value && !snipSessionActive) {
+  if (setting.enabled.value) {
     const win = await ensureIsland();
     if (win) {
       try {
@@ -544,8 +511,7 @@ async function emitIslandShow(payload: IslandShowPayload): Promise<void> {
   }
   // 岛显示事件（小 payload：缩略图）：先发显示再发出站，出站大图序列化不拖慢岛弹出。
   // text 直接透传：二维码图片事件在生产端已把链接写入 text（胶囊与缩略图并存渲染）
-  // 截图会话期间跳过显示事件（历史/出站已在上方写入），避免岛压住截图覆盖窗
-  if (!snipSessionActive) {
+  {
     await emit('island:show-ui', {
       kind: payload.kind,
       text: payload.text,

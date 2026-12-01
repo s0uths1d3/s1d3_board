@@ -73,23 +73,6 @@ export const settings: SettingGroup[] = [
           { id: 'ignored_apps', label: 'setting.general.ignored_apps', value: '', type: 'action' },
         ],
       },
-      {
-        // 截图（snip）：开关 / 自动复制 / 自动入历史 / 保存格式 / 遮罩暗度 / 默认目录 / 延时 / 捕获光标
-        title: 'setting.subgroups.clipboard_snip',
-        items: [
-          { id: 'snip_enabled', label: 'setting.general.snip_enabled', value: '', type: 'checkbox' },
-          { id: 'snip_auto_copy', label: 'setting.general.snip_auto_copy', value: '', type: 'checkbox' },
-          { id: 'snip_auto_history', label: 'setting.general.snip_auto_history', value: '', type: 'checkbox' },
-          { id: 'snip_delay', label: 'setting.general.snip_delay', value: '', type: 'input' },
-          { id: 'snip_capture_cursor', label: 'setting.general.snip_capture_cursor', value: '', type: 'checkbox' },
-          { id: 'snip_capture_scope', label: 'setting.general.snip_capture_scope', value: '', type: 'select' },
-          { id: 'snip_ocr_lang', label: 'setting.general.snip_ocr_lang', value: '', type: 'input' },
-          { id: 'snip_upload_url', label: 'setting.general.snip_upload_url', value: '', type: 'input' },
-          { id: 'snip_format', label: 'setting.general.snip_format', value: '', type: 'select' },
-          { id: 'snip_mask_opacity', label: 'setting.general.snip_mask_opacity', value: '', type: 'input' },
-          { id: 'snip_save_dir', label: 'setting.general.snip_save_dir', value: '', type: 'input' },
-        ],
-      },
     ],
   },
   {

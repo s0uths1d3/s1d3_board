@@ -10,10 +10,6 @@
     "island-history",
     "note-colors",
     "note-pin-*",
-    "snip-overlay",
-    "snip-overlay-*",
-    "snip-pin-*",
-    "snip-quickbar",
     "tray-menu"
   ],
   "permissions": [

@@ -153,7 +153,7 @@ async function saveIslandDuration() {
 /** 隐私模式 / 敏感内容防护 / 来源应用忽略名单：已随剪贴板分组迁至 ~/src/setting/clipboardState */
 
 // ===== 保留天数（已随剪贴板分组迁至 ~/src/setting/clipboardState）=====
-// 粘贴后恢复原剪贴板 / 截图（snip）/ 预览换行：已随剪贴板分组迁至 ~/src/setting/clipboardState
+// 粘贴后恢复原剪贴板 / 预览换行：已随剪贴板分组迁至 ~/src/setting/clipboardState
 // 实时保存：文本输入加 400ms 防抖——API key / 最大数量是逐字符输入，
 // 每键一次 INSERT...ON CONFLICT 写库纯属浪费；停止输入后统一落库一次。
 // Map 存 { timer, write }：卸载/切语言时能取出 write 闭包立即执行（flush），

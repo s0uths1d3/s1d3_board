@@ -62,7 +62,7 @@ function isMainWindow(): boolean {
 const route = useRoute();
 
 /** 子窗口路由：不渲染主窗口 TitleBar（导航 + 窗口控制）；/note-pin/{id} 为动态段按前缀匹配 */
-const CHILD_WINDOW_ROUTES = ['/viewer', '/tooltip', '/bubble', '/island-history', '/note-colors', '/tray-menu', '/note-pin', '/snip-quickbar'];
+const CHILD_WINDOW_ROUTES = ['/viewer', '/tooltip', '/bubble', '/island-history', '/note-colors', '/tray-menu', '/note-pin'];
 const isChildWindowRoute = computed(() => CHILD_WINDOW_ROUTES.some(p => route.path === p || route.path.startsWith(`${p}/`)));
 
 /** 应用模块注册表（组合根装配；boot 按依赖拓扑序 init→start，shutdown 反序 stop→dispose） */
@@ -119,8 +119,6 @@ onMounted(async () => {
               if (w.label === 'tray-menu') continue;
               // 桌面便签常驻置顶：主窗口收起到托盘不影响已钉桌签（随自身关闭按钮/便签删除收尾）
               if (w.label.startsWith('note-pin-')) continue;
-              // 截图贴图常驻置顶：与桌签同语义（随自身把手关闭/双击收尾）
-              if (w.label.startsWith('snip-pin-')) continue;
               if (await w.isVisible()) await w.close();
             } catch { /* 忽略单窗关闭失败 */ }
           }

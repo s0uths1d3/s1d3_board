@@ -20,7 +20,6 @@ import {GlobalSearchCommand} from "~/src/commands/local/GlobalSearchCommand"
 import {CycleColorSchemeCommand} from "~/src/commands/local/CycleColorSchemeCommand"
 import {CyclePinnedGroupCommand} from "~/src/commands/local/CyclePinnedGroupCommand"
 import {BubbleToggleCommand} from "~/src/commands/local/BubbleToggleCommand"
-import {ScreenshotCommand} from "~/src/commands/global/ScreenshotCommand"
 import dbService from "~/src/db/dbService";
 import { normalizeShortcutKey } from "~/utils/shortcutFormat";
 import { notifyIsland } from "~/composables/useCopyIsland";
@@ -47,11 +46,6 @@ const globalSearchCommand = new GlobalSearchCommand()
 const cycleColorSchemeCommand = new CycleColorSchemeCommand()
 // Ctrl+G：切换常用剪贴分组（单键循环）
 const cyclePinnedGroupCommand = new CyclePinnedGroupCommand()
-// Ctrl+Alt+A 等：全局截图（snipManager 会话，多入口）
-const screenshotCommand = new ScreenshotCommand('region')
-const screenshotFullscreenCommand = new ScreenshotCommand('fullscreen')
-const screenshotWindowCommand = new ScreenshotCommand('window')
-const screenshotLastCommand = new ScreenshotCommand('last')
 const pinnedClipCommands = Array.from({ length: 10 }, (_, i) => new PinnedClipPasteCommand(i + 1))
 
 const clipboardSlotCommands = Array.from({ length: 10 }, (_, i) => new ClipboardSlotPasteCommand(i + 1))
@@ -244,44 +238,6 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         title: 'shortcut.slot_paste',
         enabled: true
     })),
-    // Ctrl+Alt+A：截图（global，任意应用唤起；总开关关闭时弹岛提示）
-    {
-        id: 'screenshot',
-        key: 'Control+Alt+A',
-        defaultKey: 'Control+Alt+A',
-        scope: 'global',
-        command: screenshotCommand,
-        title: 'shortcut.screenshot',
-        enabled: true
-    },
-    // 多入口：整屏 / 窗口 / 上次区域（预选后仍可微调或直接确认）
-    {
-        id: 'screenshot_fullscreen',
-        key: 'Control+Alt+F',
-        defaultKey: 'Control+Alt+F',
-        scope: 'global',
-        command: screenshotFullscreenCommand,
-        title: 'shortcut.screenshot_fullscreen',
-        enabled: true
-    },
-    {
-        id: 'screenshot_window',
-        key: 'Control+Alt+W',
-        defaultKey: 'Control+Alt+W',
-        scope: 'global',
-        command: screenshotWindowCommand,
-        title: 'shortcut.screenshot_window',
-        enabled: true
-    },
-    {
-        id: 'screenshot_last',
-        key: 'Control+Alt+R',
-        defaultKey: 'Control+Alt+R',
-        scope: 'global',
-        command: screenshotLastCommand,
-        title: 'shortcut.screenshot_last',
-        enabled: true
-    },
 ];
 
 /** 响应式快捷键列表（自定义后实时反映到设置页与注册表） */
