@@ -61,7 +61,7 @@ onMounted(() => {
       <span class="text-[10px] leading-none text-gold">{{ t('bubble.parsing') }}</span>
     </div>
 
-    <div class="flex shrink-0 items-center justify-center gap-3 pt-0.5">
+    <div v-if="total > 0" class="flex shrink-0 items-center justify-center gap-3 pt-0.5">
       <button
           type="button"
           class="flex h-6 w-6 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 ease-soft hover:border-gold hover:text-gold hover:shadow-xs disabled:pointer-events-none disabled:opacity-30"

@@ -26,6 +26,13 @@ logs
 
 # IDE workspace data
 .zcode
+.trae
+
+# Trae HTML 分享包产物
+.trae-html-share-packages/
+
+# Python cache
+__pycache__/
 
 # Local env files
 .env

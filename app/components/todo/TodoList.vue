@@ -1,42 +1,8 @@
 <template>
   <div>
-    <!-- 边距与宽度由外壳统一提供（main px-4 + max-w-6xl），各模块保持一致 -->
+    <!-- 边距与宽度由外壳统一提供（main px-4 + max-w-6xl），各模块保持一致；
+         概览统计（总数/完成率/按时率）已迁至统计页，待办页聚焦任务管理 -->
     <div>
-      <div class="mb-8">
-
-        <div class="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div class="glass-card flex items-center gap-3 rounded-2xl p-4 shadow-soft">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-              </svg>
-            </div>
-            <div class="min-w-0 flex-1 text-xs uppercase tracking-wide text-ink-faint">{{ t('todo.total') }}</div>
-            <div class="text-xl font-semibold text-ink tabular-nums">{{ todos.length }}</div>
-          </div>
-
-          <div class="glass-card flex items-center gap-3 rounded-2xl p-4 shadow-soft">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-              </svg>
-            </div>
-            <div class="min-w-0 flex-1 text-xs uppercase tracking-wide text-ink-faint">{{ t('todo.completion_rate') }}</div>
-            <div class="text-xl font-semibold text-ink tabular-nums">{{ completionRate }}%</div>
-          </div>
-
-          <div class="glass-card flex items-center gap-3 rounded-2xl p-4 shadow-soft">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-            </div>
-            <div class="min-w-0 flex-1 text-xs uppercase tracking-wide text-ink-faint">{{ t('todo.on_time_rate') }}</div>
-            <div class="text-xl font-semibold text-ink tabular-nums">{{ onTimeRate }}%</div>
-          </div>
-        </div>
-      </div>
-
       <!-- 搜索/筛选栏：relative z-40 提升 stacking context 层级，
            避免下拉菜单被下方 TodoItem 列表（同样 backdrop-filter 的 glass-card）覆盖 -->
       <div class="glass-card relative z-40 mb-6 rounded-2xl p-4 shadow-soft">
@@ -82,6 +48,34 @@
               </ul>
             </UiDropdown>
 
+            <!-- 视图切换：列表 / 日历 / 回收站 -->
+            <div class="flex shrink-0 items-center rounded-xl border border-accent bg-surface-field p-0.5">
+              <button
+                  type="button"
+                  class="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm transition-colors duration-200"
+                  :class="view === 'list' ? 'bg-gold/20 font-medium text-gold' : 'text-ink-soft hover:text-ink'"
+                  v-tip="t('todo.view_list')"
+                  @click="view = 'list'"
+              >
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+                <span class="hidden text-sm md:inline">{{ t('todo.view_list') }}</span>
+              </button>
+              <button
+                  type="button"
+                  class="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm transition-colors duration-200"
+                  :class="view === 'trash' ? 'bg-gold/20 font-medium text-gold' : 'text-ink-soft hover:text-ink'"
+                  v-tip="t('todo.trash')"
+                  @click="view = 'trash'"
+              >
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                <span class="hidden text-sm md:inline">{{ t('todo.trash') }}</span>
+              </button>
+            </div>
+
             <!-- 新增任务：位于搜索框最右侧，点击下拉展开表单（与原先效果一致） -->
             <button
                 @click="toggleAddForm"
@@ -102,44 +96,66 @@
             :class="showAddForm ? 'is-open' : ''"
         >
           <div class="min-h-0">
-            <div class="space-y-3 pt-3">
+            <div class="pt-3">
+              <!-- 自然语言录入（高级项）：collapse-wrap 渐变动画，同「新增任务」折叠观感；行距放内层，折叠时不留残隙 -->
+              <div class="collapse-wrap" :class="{ 'is-open': advancedOpen }">
+                <div class="min-h-0">
+                  <div class="flex items-center gap-2 pt-3">
+                    <input
+                        v-model="nlpText"
+                        type="text"
+                        class="min-w-0 flex-1 rounded-xl border border-dashed border-gold/50 bg-transparent px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-gold focus:outline-hidden"
+                        :placeholder="t('todo.nlp_placeholder')"
+                        @keydown.enter.prevent="parseNlp"
+                    />
+                    <button
+                        type="button"
+                        class="btn-soft flex h-9 shrink-0 items-center gap-1.5 px-3 text-sm"
+                        :disabled="!nlpText.trim() || nlpParsing"
+                        v-tip="t('todo.nlp_parse')"
+                        @click="parseNlp"
+                    >
+                      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 3v4M3 5h4M6 17v4M4 19h4M13 3l4.5 11-2 .5-1.5 4.5L9.5 8 13 3z" />
+                      </svg>
+                      {{ nlpParsing ? t('todo.nlp_parsing') : t('todo.nlp_parse') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <input
                   v-model="newTodo.title"
                   type="text"
-                  class="todo-title-input w-full rounded-xl border border-accent bg-surface-field px-3 py-2 text-ink placeholder:text-ink-faint focus:border-gold focus:outline-hidden"
+                  class="todo-title-input mt-3 w-full rounded-xl border border-accent bg-surface-field px-3 py-2 text-ink placeholder:text-ink-faint focus:border-gold focus:outline-hidden"
                   :placeholder="t('todo.title_placeholder') + ' *'"
-                  @keyup.enter="newTodo.title ? descriptionInput?.focus() : null"
+                  @keyup.enter="goDescription"
               />
 
-              <textarea
-                  ref="descriptionInput"
-                  v-model="newTodo.description"
-                  class="w-full rounded-xl border border-accent bg-surface-field px-3 py-2 text-ink placeholder:text-ink-faint focus:border-gold focus:outline-hidden"
-                  :placeholder="t('todo.desc_placeholder')"
-                  rows="2"
-              ></textarea>
+              <!-- 描述（高级项）：同款折叠动画 -->
+              <div class="collapse-wrap" :class="{ 'is-open': advancedOpen }">
+                <div class="min-h-0">
+                  <textarea
+                      ref="descriptionInput"
+                      v-model="newTodo.description"
+                      class="mt-3 w-full rounded-xl border border-accent bg-surface-field px-3 py-2 text-ink placeholder:text-ink-faint focus:border-gold focus:outline-hidden"
+                      :placeholder="t('todo.desc_placeholder')"
+                      rows="2"
+                  ></textarea>
+                </div>
+              </div>
 
-              <!-- 控件 + 操作按钮：响应式布局，窄窗口自动换行不裁切 -->
-              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <!-- 基础控件行 + 操作按钮：截止时间（任务锚点）→ 优先级 → 分类；窄窗口自动换行不裁切 -->
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
-                  <div class="flex items-center gap-2">
-                    <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.priority') }}</label>
-                    <PrioritySelect v-model="newTodo.priorityLevel" />
-                  </div>
-
                   <div class="flex items-center gap-2">
                     <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.due') }}</label>
                     <DueTimeSelect v-model="newTodo.dueDate" :placeholder="t('todo.due_time')" />
                   </div>
 
                   <div class="flex items-center gap-2">
-                    <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.reminder_label') }}</label>
-                    <ReminderPicker
-                        v-model:mode="newTodo.remindMode"
-                        v-model:rules="newTodo.remindRules"
-                        variant="field"
-                        :has-due="!!newTodo.dueDate"
-                    />
+                    <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.priority') }}</label>
+                    <PrioritySelect v-model="newTodo.priorityLevel" />
                   </div>
 
                   <div class="flex items-center gap-2">
@@ -149,6 +165,21 @@
                 </div>
 
                 <div class="flex shrink-0 items-center gap-2">
+                  <!-- 分层开关：默认只露基础项，更多（NLP/描述/提醒/标签/循环/模板）收进面板 -->
+                  <button
+                      type="button"
+                      class="btn-soft flex h-9 shrink-0 items-center gap-1 px-3 text-sm"
+                      v-tip="advancedOpen ? t('todo.more_options_hide') : t('todo.more_options')"
+                      @click="advancedOpen = !advancedOpen"
+                  >
+                    {{ advancedOpen ? t('todo.more_options_hide') : t('todo.more_options') }}
+                    <svg
+                        class="h-3.5 w-3.5 transition-transform" :class="advancedOpen ? 'rotate-180' : ''"
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                    >
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
                   <button
                       type="button"
                       @click="addTodo"
@@ -173,20 +204,132 @@
                   </button>
                 </div>
               </div>
+
+              <!-- 高级控件行（collapse-wrap 渐变动画）：提醒 → 循环（均派生于截止时间）→ 标签 → 模板工具 -->
+              <div class="collapse-wrap" :class="{ 'is-open': advancedOpen }">
+                <div class="min-h-0">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
+                    <div class="flex items-center gap-2">
+                      <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.reminder_label') }}</label>
+                      <ReminderPicker
+                          v-model:mode="newTodo.remindMode"
+                          v-model:rules="newTodo.remindRules"
+                          variant="field"
+                          :has-due="!!newTodo.dueDate"
+                      />
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                      <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.recurrence') }}</label>
+                      <RecurrencePicker v-model="newTodo.recurrence" :disabled="!newTodo.dueDate" />
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                      <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.tags') }}</label>
+                      <input
+                          v-model="newTodo.tagsText"
+                          type="text"
+                          class="w-40 rounded-xl border border-accent bg-surface-field px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-gold focus:outline-hidden"
+                          :placeholder="t('todo.tags_input_placeholder')"
+                      />
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                      <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.template') }}</label>
+                      <UiDropdown align="center" :close-on-select="false" :aria-label="t('todo.template')" panel-class="glass-card menu w-max min-w-44 rounded-2xl p-2">
+                        <template #trigger>
+                          <label class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-accent bg-surface-field px-3 text-sm text-ink transition-colors hover:border-gold">
+                            {{ t('todo.template_apply') }}
+                            <svg class="h-3.5 w-3.5 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                              <path d="M6 9l6 6 6-6" />
+                            </svg>
+                          </label>
+                        </template>
+                        <template #default="{ close }">
+                          <ul class="menu max-h-60 overflow-y-auto p-2">
+                            <li v-for="tpl in templates" :key="tpl.id">
+                              <div class="flex w-full items-center rounded-lg hover:bg-secondary">
+                                <a @click="applyTemplate(tpl, close)" class="flex-1 truncate whitespace-nowrap px-2 py-1">{{ tpl.name }}</a>
+                                <button
+                                    type="button"
+                                    data-dd-keep-open
+                                    v-tip="t('todo.template_delete')"
+                                    class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+                                    @click.stop="removeTemplate(tpl.id)"
+                                >
+                                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                                </button>
+                              </div>
+                            </li>
+                            <li v-if="templates.length === 0" class="px-2 py-1.5 text-xs text-ink-faint">{{ t('todo.template_none') }}</li>
+                          </ul>
+                        </template>
+                      </UiDropdown>
+                      <button
+                          type="button"
+                          class="btn-soft h-9 shrink-0 px-2 text-xs"
+                          :disabled="!newTodo.title.trim()"
+                          v-tip="t('todo.template_save')"
+                          @click="saveAsTemplate"
+                      >{{ t('todo.template_save') }}</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div id="todoListContainer" class="space-y-3">
+      <!-- 视图切换过渡：复用全局 page-curtain（淡入 + 上浮），与主 Tab/设置分类切换观感一致；
+           列表/回收站同为 div，需 key 区分才能触发 Transition -->
+      <Transition name="page-curtain" mode="out-in">
+
+      <!-- 回收站视图：软删任务（恢复 / 彻底删除）；支持 Ctrl/Shift 多选后批量操作 -->
+      <div v-if="view === 'trash'" key="trash" id="todoListContainer" class="space-y-3">
+        <!-- 批量操作栏：有勾选时出现（语义对齐便签批量栏：计数 + 全选 + 批量动作 + 清空） -->
+        <div v-if="trashBatchSelectedIds.size > 0" class="flex flex-wrap items-center gap-2 rounded-2xl bg-secondary/80 px-3 py-2 shadow-soft">
+          <span class="text-xs font-medium text-ink">{{ t('todo.batch_selected', { n: trashBatchSelectedIds.size }) }}</span>
+          <button type="button" class="btn-soft h-7 rounded-lg px-2 text-xs" @click="toggleTrashSelectAll">
+            {{ trashAllSelected ? t('todo.batch_unselect_all') : t('todo.batch_select_all') }}
+          </button>
+          <button type="button" class="btn-soft h-7 rounded-lg px-2 text-xs" @click="batchRestoreTrash">{{ t('todo.batch_restore') }}</button>
+          <button type="button" class="btn-soft h-7 rounded-lg px-2 text-xs text-danger hover:bg-danger/10" @click="askBatchPurge">{{ t('todo.batch_purge') }}</button>
+          <button type="button" class="btn-soft h-7 rounded-lg px-2 text-xs" @click="clearTrashSelection">{{ t('todo.batch_clear') }}</button>
+          <span class="text-xs text-ink-faint/70">{{ t('todo.batch_hints') }}</span>
+        </div>
         <TodoItem
-            v-for="(todo, index) in filteredAndSortedTodos"
+            v-for="(todo, index) in trashTopTodos"
             :key="todo.id"
             :todo="todo"
-            :highlight-string="searchHighlightEnabled ? searchQuery : ''"
-            :highlight="searchHighlightEnabled && searchQuery.trim() !== ''"
+            trash
+            :children="trashChildrenMap.get(todo.id) ?? []"
+            :selected="index === selectedTodoIndex"
+            :batch-selected="trashBatchSelectedIds.has(todo.id)"
+            @select="onTrashCardSelect(index, $event)"
+            @restore="restoreTodo"
+            @purge="askPurge"
+        />
+        <div v-if="trashTopTodos.length === 0" class="py-20 text-center">
+          <svg class="mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+          </svg>
+          <p class="text-lg text-ink-faint">{{ t('todo.trash_empty') }}</p>
+        </div>
+      </div>
+
+      <!-- 列表视图：仅渲染顶级任务，子任务由父卡片内联展示；空白区 drop = 子任务拖出提升为顶级 -->
+      <div v-else key="list" id="todoListContainer" class="space-y-3" @dragover.prevent @drop="onListDrop">
+        <TodoItem
+            v-for="(todo, index) in topTodos"
+            :key="todo.id"
+            :todo="todo"
+            :children="childrenMap.get(todo.id) ?? []"
+            :highlight-string="searchQuery"
+            :highlight="searchQuery.trim() !== ''"
             :selected="index === selectedTodoIndex"
             :edit-signal="editSignal"
+            :drag-enabled="dragEnabled"
             @toggle="toggleTodo"
             @update="updateTodo"
             @delete="deleteTodo"
@@ -195,21 +338,27 @@
             @reminder-change="changeReminder"
             @category-delete="handleCategoryDelete"
             @select="selectTodoIndex(index)"
+            @promote="promoteTodo"
+            @add-child="addChild"
+            @drag-start="draggingId = $event"
+            @drag-end="draggingId = null"
+            @drop="handleDrop"
+            @to-note="todoToNote"
         />
       </div>
+      </Transition>
 
-      <!-- 流式加载：sentinel 进入视口时自动加载下一页；到底后显示"已全部加载" -->
+      <!-- 流式加载：sentinel 进入视口时自动加载下一页；到底后显示"已全部加载"（仅列表视图） -->
       <div
-          v-if="hasMore && todos.length"
+          v-if="view === 'list' && hasMore && todos.length"
           ref="sentinel"
           class="flex items-center justify-center gap-2 py-4 text-xs text-ink-faint"
       >
         <span v-if="loadingMore">{{ t('todo.loading_more') }}</span>
         <span v-else>{{ t('clip.scroll_more') }}</span>
       </div>
-      <div v-else-if="todos.length" class="py-4 text-center text-xs text-ink-faint">{{ t('clip.no_more') }}</div>
 
-      <div v-if="filteredAndSortedTodos.length === 0" class="py-20 text-center">
+      <div v-if="view === 'list' && filteredAndSortedTodos.length === 0" class="py-20 text-center">
         <svg class="mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
         </svg>
@@ -230,19 +379,22 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import TodoItem from './Todoitem.vue'
+import RecurrencePicker from '~/components/todo/RecurrencePicker.vue'
 import clipboardService from '~/src/db/dbService'
 import { v4 as uuidv4 } from 'uuid'
-import type {Todo, ReminderRule} from '~/src/entities'
-import { bus } from '~/src/core/events'
-import {isTauri} from "~/utils/env"
-import statsService from "~/src/statistics/statsService"
+import type {Todo, ReminderRule, TodoRecurrence} from '~/src/entities'
+import { parseTagsText } from '~/src/todo/tags'
+import { parseTodoFromText, NLP_ERR_NOT_CONFIGURED, NLP_ERR_BAD_RESPONSE } from '~/src/todo/todoNlp'
+import { clipToNote } from '~/src/commands/local/dispatchClip'
+import { useTodoTemplates, type TodoTemplate } from '~/composables/useTodoTemplates'
+import { bus, type GlobalSearchJumpDetail } from '~/src/core/events'
+import { useTodoPolling } from '~/composables/useTodoPolling'
 import DueTimeSelect from '~/components/todo/DueTimeSelect.vue'
 import CategorySelect from '~/components/todo/CategorySelect.vue'
 import ReminderPicker from '~/components/todo/ReminderPicker.vue'
 import PrioritySelect from '~/components/todo/PrioritySelect.vue'
-import { useSearchHighlight } from "~/composables/useSearchHighlight"
 import { useCategories } from "~/composables/useCategories"
 import { notifyIsland } from "~/composables/useCopyIsland"
 import { useTodoPriorities } from "~/composables/useTodoPriorities"
@@ -254,6 +406,7 @@ import { useNow } from '~/composables/useNow'
 import { useI18n } from '~/composables/useI18n'
 import { todoList, selectedTodoIndex, editSignal, selectTodo, setTodoLoadMoreHook } from '~/src/commands/local/todoStore'
 import { useInfiniteList } from '~/composables/useInfiniteList'
+import { registerTodoListBridge, useTodoCore } from '~/composables/useTodoCore'
 
 /** 流式加载：首屏只加载第一页，滚动到底部自动加载下一页；
  *  轮询/操作后仅刷新已加载范围（签名一致时跳过整表替换，避免全列表重渲染） */
@@ -269,21 +422,28 @@ const {
 
 const { t } = useI18n();
 
-/** 全量待办集合（轮询全量查询结果）：仅用于统计卡片与提醒调度，不参与列表渲染 */
-const statsTodos = ref<Todo[]>([])
-let pollTimer: ReturnType<typeof setInterval> | null = null
-/** 轮询请求去重：上一轮未完成时跳过，避免 DB 慢时请求堆积 */
-let fetching = false
-/** 写库进行中计数：>0 时轮询跳过，防止拿旧数据覆盖乐观更新（竞态根源） */
-let pendingWrites = 0
+// ===== 共享核心（useTodoCore 模块单例）：全量集合 + 完成/更新/改期等业务规则，与独立日历页共用 =====
+const {
+  statsTodos, isFetching, fetchStatsAll, applyToStats, syncTodoRef,
+  withDbWrite, findTodo, toggleTodo, updateTodo,
+} = useTodoCore()
 
-/** 乐观更新同步到统计全量集合（statsTodos 可能比已加载列表大，需单独同步） */
-function applyToStats(todo: Todo) {
-  const t = statsTodos.value.find(x => x.id === todo.id)
-  if (t) Object.assign(t, todo)
-}
+/** 已加载列表桥：实体变更同步/新增前置注入共享核心（流式列表的乐观更新联动） */
+registerTodoListBridge({
+  syncTodo: (todo) => {
+    const inList = todos.value.find(x => x.id === todo.id)
+    if (inList && inList !== todo) Object.assign(inList, todo)
+  },
+  prependTodo: prepend,
+})
+
+// 共享轮询（3s 粒度 + 隐藏暂停 + 恢复补拉；仅 Tauri 内启动）。lambda 惰性引用，
+// 允许本行位于 fetchTodos 定义之前（tick 回调运行时该绑定必然已初始化）
+useTodoPolling(() => fetchTodos())
 
 const showAddForm = ref(false)
+/** 表单分层：默认仅展示基础项（标题/优先级/截止/分类），高级项折叠进「更多选项」 */
+const advancedOpen = ref(false)
 const newTodo = ref({
   title: '',
   description: '',
@@ -291,8 +451,20 @@ const newTodo = ref({
   category: '其他',
   dueDate: '',
   remindMode: 'smart' as 'smart' | 'off' | 'custom',
-  remindRules: [] as ReminderRule[]
+  remindRules: [] as ReminderRule[],
+  /** 标签文本（空格/逗号分隔），入库前经 parseTagsText 清洗 */
+  tagsText: '',
+  /** 循环规则（undefined = 不循环），完成后自动生成下一期 */
+  recurrence: undefined as TodoRecurrence | undefined,
 })
+
+// ===== 视图切换：列表 / 回收站（日历已独立为顶级 Tab：TodoCalendarPage） =====
+const view = ref<'list' | 'trash'>('list')
+
+// ===== 拖拽层级调整：draggingId 由 drag-start/drag-end 事件维护 =====
+const draggingId = ref<string | null>(null)
+/** 拖拽手柄在列表视图下常驻可用：拖到目标卡片上即变为它的子任务 */
+const dragEnabled = computed(() => view.value === 'list')
 
 // ===== 优先级等级系统（0-255）：选择/排序/筛选/删除等级后的自动重映射 =====
 const { levels: priorityLevels, nearestLevel } = useTodoPriorities()
@@ -300,10 +472,15 @@ const { levels: priorityLevels, nearestLevel } = useTodoPriorities()
 const searchQuery = ref('')
 /** 搜索框 ref：Ctrl+F 聚焦使用 */
 const todoSearchInput = ref<HTMLInputElement | null>(null)
-/** 全局搜索高亮开关（设置页通用控制） */
-const { searchHighlightEnabled } = useSearchHighlight()
 /** 任务描述输入框（回车从标题跳转到描述时聚焦） */
 const descriptionInput = ref<HTMLTextAreaElement | null>(null)
+
+/** 标题回车跳描述：描述属高级项，先展开面板再聚焦 */
+function goDescription() {
+  if (!newTodo.value.title) return
+  advancedOpen.value = true
+  nextTick(() => descriptionInput.value?.focus())
+}
 const currentFilter = ref('pending')
 const currentSort = ref('date-desc')
 
@@ -312,6 +489,7 @@ const now = useNow()
 
 const filters = computed(() => [
   { label: t('todo.all'), value: 'all' },
+  { label: t('todo.today'), value: 'today' },
   { label: t('todo.active'), value: 'pending' },
   { label: t('todo.completed'), value: 'completed' },
   { label: t('todo.high_priority'), value: 'high' },
@@ -323,6 +501,7 @@ const sortOptions = computed(() => [
   { label: t('todo.newest'), value: 'date-desc' },
   { label: t('todo.oldest'), value: 'date-asc' },
   { label: t('todo.priority'), value: 'priority' },
+  { label: t('todo.due_asc'), value: 'due-asc' },
   { label: t('todo.name'), value: 'name' },
 ])
 
@@ -340,22 +519,21 @@ const highLevel = computed(() => {
 // 本组件只负责在数据变化后把最新列表同步给服务。
 
 // 计算属性（统计基于全量集合 statsTodos，流式加载下仍保证数字准确）
-const completedCount = computed(() => statsTodos.value.filter(t => t.completed).length)
-const completionRate = computed(() => {
-  if (statsTodos.value.length === 0) return 0
-  return Math.round((completedCount.value / statsTodos.value.length) * 100)
-})
-
-/** 准时率：在「已完成且有截止时间」的任务中，按时（截止前）完成的比例；无样本时显示 0% */
-const onTimeRate = computed(() => {
-  const finishedWithDue = statsTodos.value.filter(t => t.completed && t.dueDate)
-  if (finishedWithDue.length === 0) return 0
-  const onTime = finishedWithDue.filter(t => !isOverdueTodo(t)).length
-  return Math.round((onTime / finishedWithDue.length) * 100)
-})
+// 概览统计（总数/完成率/按时率）已迁至统计页 StatsPage，此处不再重复计算
 
 /** 判断任务是否已逾期：有截止时间且早于当前时间（共享实现，见 app/src/todo/overdue.ts）。 */
 const isOverdueTodo = (todo: Todo) => isTodoOverdue(todo, now.value)
+
+/** 本地时区日期键 'YYYY-MM-DD'：「今天」聚合与日历视图统一口径 */
+const ymdKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const todayKey = computed(() => ymdKey(new Date(now.value)))
+
+/** 截止时间毫秒（无/非法 → 极大值，排序时排最后） */
+const dueTimeOf = (t: Todo) => {
+  if (!t.dueDate) return Number.MAX_SAFE_INTEGER
+  const v = new Date(t.dueDate).getTime()
+  return isNaN(v) ? Number.MAX_SAFE_INTEGER : v
+}
 
 const filteredAndSortedTodos = computed(() => {
   let filtered = todos.value
@@ -374,6 +552,15 @@ const filteredAndSortedTodos = computed(() => {
     filtered = filtered.filter(t => isOverdueTodo(t) && t.completed !== 1)
   } else if (currentFilter.value === 'overdue-completed') {
     filtered = filtered.filter(t => isOverdueTodo(t) && t.completed === 1)
+  } else if (currentFilter.value === 'today') {
+    // 「今天」聚合：今天到期的全部任务 + 逾期未完成的任务顺延进今天
+    filtered = filtered.filter(t => {
+      if (!t.dueDate) return false
+      const d = new Date(t.dueDate)
+      if (isNaN(d.getTime())) return false
+      const key = ymdKey(d)
+      return t.completed === 1 ? key === todayKey.value : key <= todayKey.value
+    })
   }
 
   if (currentFilter.value === 'pending') {
@@ -395,6 +582,9 @@ const filteredAndSortedTodos = computed(() => {
       case 'priority':
         // 数值优先级：越大越优先，降序
         return (b.priorityLevel ?? 127) - (a.priorityLevel ?? 127)
+      case 'due-asc':
+        // 截止时间升序：无截止时间的排最后
+        return dueTimeOf(a) - dueTimeOf(b)
       case 'name':
         return a.title.localeCompare(b.title)
       default:
@@ -402,6 +592,23 @@ const filteredAndSortedTodos = computed(() => {
     }
   })
 })
+
+// ===== 树组装：列表仅渲染顶级任务，子任务按 parentId 分组由父卡片内联渲染 =====
+const topTodos = computed(() => filteredAndSortedTodos.value.filter(t => !t.parentId))
+
+const childrenMap = computed(() => groupByParent(filteredAndSortedTodos.value))
+
+/** 按 parentId 分组子任务（保持筛选排序后的相对顺序） */
+function groupByParent(list: Todo[]): Map<string, Todo[]> {
+  const map = new Map<string, Todo[]>()
+  for (const t of list) {
+    if (!t.parentId) continue
+    const arr = map.get(t.parentId)
+    if (arr) arr.push(t)
+    else map.set(t.parentId, [t])
+  }
+  return map
+}
 
 // 方法
 const { lastDueDate } = useDueDateMemory()
@@ -428,25 +635,6 @@ const toggleAddForm = () => {
   }
 }
 
-/**
- * 统一 DB 写入包装：失败时 console.error 并返回 false（不产生 unhandled rejection），
- * 写库期间 pendingWrites > 0 使轮询跳过，避免旧数据覆盖乐观更新。
- * onFail：调用方可选的失败回调（收到原始 error，用于灵动岛等用户可见反馈）。
- */
-async function withDbWrite(fn: () => Promise<void>, onFail?: (error: unknown) => void): Promise<boolean> {
-  pendingWrites++
-  try {
-    await fn()
-    return true
-  } catch (error) {
-    console.error('[todo] 数据库写入失败:', error)
-    onFail?.(error)
-    return false
-  } finally {
-    pendingWrites--
-  }
-}
-
 /** 提取错误原因给灵动岛显示（Error message / 任意值字符串化，截断防溢出胶囊） */
 const islandErrText = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).slice(0, 100)
@@ -465,6 +653,9 @@ const addTodo = async () => {
     dueDate: newTodo.value.dueDate,
     remindMode: newTodo.value.remindMode,
     remindRules: newTodo.value.remindRules,
+    tags: parseTagsText(newTodo.value.tagsText),
+    links: [],
+    recurrence: newTodo.value.recurrence ? { ...newTodo.value.recurrence } : undefined,
     created_at: String(nowMs),
     updated_at: String(nowMs)
   }
@@ -490,74 +681,46 @@ const resetForm = () => {
     category: '其他',
     dueDate: '',
     remindMode: 'smart',
-    remindRules: []
+    remindRules: [],
+    tagsText: '',
+    recurrence: undefined
   }
 }
 
-const toggleTodo = async (id: string) => {
-  const todo = todos.value.find(t => t.id === id)
-  if (todo) {
-    const prevCompleted = todo.completed
-    const prevUpdatedAt = todo.updated_at
-    const completing = todo.completed === 0
-    todo.completed = completing ? 1 : 0
-    todo.updated_at = String(Date.now())
-    const ok = await withDbWrite(() => clipboardService.updateTodo(todo), () => {
-      notifyIsland({ kind: 'error', text: t('todo.update_failed') })
-    })
-    if (!ok) {
-      // 写库失败：回滚乐观更新，保证 UI 与数据库一致
-      todo.completed = prevCompleted
-      todo.updated_at = prevUpdatedAt
-      return
-    }
-    // 灵动岛反馈：完成（success）/ 取消完成（info）
-    notifyIsland({ kind: completing ? 'success' : 'info', text: t(completing ? 'todo.island_completed' : 'todo.island_uncompleted', { title: todo.title.slice(0, 100) }) })
-    // 完成状态变化影响提醒计划，同步给调度服务（完成 → 撤销其全部提醒）
-    applyToStats(todo)
-    void reminderService.sync(statsTodos.value)
-    // 统计埋点（fire-and-forget）：仅"切换为完成"时 +1
-    if (completing) void statsService.record({ todo_completed: 1 })
-  }
+/** 待办 → 便签（跨模块分发）：标题+描述合并为便签内容，落默认色卡片，灵动岛反馈 */
+const todoToNote = async (id: string) => {
+  const todo = findTodo(id)
+  if (!todo) return
+  const content = todo.description ? `${todo.title}\n${todo.description}` : todo.title
+  const ok = await withDbWrite(() => clipToNote(content), () => {
+    notifyIsland({ kind: 'error', text: t('todo.island_to_note_failed') })
+  })
+  if (ok) notifyIsland({ kind: 'success', text: t('todo.island_to_note') })
 }
 
-const updateTodo = async (id: string, updates: Partial<Todo>) => {
-  const todo = todos.value.find(t => t.id === id)
-  if (todo) {
-    Object.assign(todo, updates, { updated_at: String(Date.now()) })
-    const ok = await withDbWrite(() => clipboardService.updateTodo(todo))
-    if (!ok) return
-    // 截止时间/提醒设置/完成状态可能变化，同步给调度服务重排
-    applyToStats(todo)
-    void reminderService.sync(statsTodos.value)
-  }
-}
-
-/** 点击待办删除按钮：弹出内联删除确认框（视口居中） */
-const deleteTodo = (id: string) => {
-  deleteConfirmAction = 'todo'
-  deleteConfirmId = id
-  deleteConfirmMessage.value = t('todo.delete_task_confirm')
-  deleteConfirmVisible.value = true
-}
-
-/** 确认后真正执行待办删除 */
-async function executeTodoDelete(id: string) {
-  const ok = await withDbWrite(() => clipboardService.deleteTodo(id))
+/**
+ * 点击待办删除：直接软删进回收站（可在回收站恢复，无需确认框）；
+ * 子任务随父级联软删（仓储层 OR parent_id 处理）。
+ */
+const deleteTodo = async (id: string) => {
+  const ok = await withDbWrite(() => clipboardService.deleteTodo(id), (error) => {
+    notifyIsland({ kind: 'error', text: t('todo.island_delete_failed', { reason: islandErrText(error) }) })
+  })
   if (!ok) return
-  removeTodo(t => t.id === id)
-  statsTodos.value = statsTodos.value.filter(t => t.id !== id)
+  removeTodo(t => t.id === id || t.parentId === id)
+  statsTodos.value = statsTodos.value.filter(t => t.id !== id && t.parentId !== id)
   void reminderService.sync(statsTodos.value)
+  notifyIsland({ kind: 'info', text: t('todo.island_trashed') })
 }
 
 /** 优先级等级变更：持久化后由 sync/徽章响应式跟随 */
 const changePriorityLevel = async (id: string, level: number) => {
-  const todo = todos.value.find(t => t.id === id)
+  const todo = findTodo(id)
   if (todo) {
     todo.priorityLevel = level
     todo.updated_at = String(Date.now())
     await withDbWrite(() => clipboardService.updateTodo(todo))
-    applyToStats(todo)
+    syncTodoRef(todo)
   }
 }
 
@@ -579,12 +742,12 @@ watch(priorityLevels, async (levels) => {
 })
 
 const changeCategory = async (id: string, category: string) => {
-  const todo = todos.value.find(t => t.id === id)
+  const todo = findTodo(id)
   if (todo) {
     todo.category = category
     todo.updated_at = String(Date.now())
     await withDbWrite(() => clipboardService.updateTodo(todo))
-    applyToStats(todo)
+    syncTodoRef(todo)
   }
 }
 
@@ -601,10 +764,27 @@ const changeReminder = async (id: string, mode?: Todo['remindMode'], rules?: Rem
 const { categories, addCategory, removeCategory } = useCategories()
 
 // ===== 删除确认（DeleteConfirm 内联组件，样式/操作与便签一致）=====
+// 仅「彻底删除（purge）」与「删除分类」需要确认；普通删除为软删（可恢复）无需确认
 const deleteConfirmVisible = ref(false)
 const deleteConfirmMessage = ref('')
-let deleteConfirmAction: 'todo' | 'category' | null = null
+let deleteConfirmAction: 'purge' | 'purge-batch' | 'category' | null = null
 let deleteConfirmId: string | null = null
+
+/** 回收站「彻底删除」：先弹确认框（不可恢复） */
+const askPurge = (id: string) => {
+  deleteConfirmAction = 'purge'
+  deleteConfirmId = id
+  deleteConfirmMessage.value = t('todo.purge_confirm')
+  deleteConfirmVisible.value = true
+}
+
+/** 回收站批量「彻底删除」：先弹确认框（不可恢复；数量随多选集合） */
+const askBatchPurge = () => {
+  deleteConfirmAction = 'purge-batch'
+  deleteConfirmId = null
+  deleteConfirmMessage.value = t('todo.purge_batch_confirm', { n: trashBatchSelectedIds.value.size })
+  deleteConfirmVisible.value = true
+}
 
 /** 点击分类 ×：弹出内联删除确认框 */
 const handleCategoryDelete = (name: string) => {
@@ -621,7 +801,8 @@ const onDeleteConfirm = () => {
   deleteConfirmVisible.value = false
   deleteConfirmAction = null
   deleteConfirmId = null
-  if (action === 'todo' && id) void executeTodoDelete(id)
+  if (action === 'purge' && id) void executeTodoPurge(id)
+  else if (action === 'purge-batch') void executeBatchTodoPurge()
   else if (action === 'category' && id) void executeCategoryDelete(id)
 }
 
@@ -653,6 +834,291 @@ async function executeCategoryDelete(name: string) {
   if (newTodo.value.category === name) newTodo.value.category = fallback
 }
 
+// ===== 回收站（软删任务）：进入视图时加载；恢复/彻底删除均以顶级任务为单位（子任务级联） =====
+const trashTodos = ref<Todo[]>([])
+const trashTopTodos = computed(() => trashTodos.value.filter(t => !t.parentId))
+const trashChildrenMap = computed(() => groupByParent(trashTodos.value))
+
+// ===== 回收站多选（Ctrl+点击 加选 / Shift+点击 范围选，语义对齐便签批量交互）=====
+const trashBatchSelectedIds = ref(new Set<string>())
+/** Shift 范围选锚点：跟随最后一次 Ctrl 加选行；仅顶级任务参与（子任务随父级联） */
+let trashBatchAnchorIndex = -1
+const trashAllSelected = computed(() =>
+  trashTopTodos.value.length > 0 && trashTopTodos.value.every(t => trashBatchSelectedIds.value.has(t.id)))
+
+/** 清空回收站多选（锚点一并复位） */
+const clearTrashSelection = () => {
+  trashBatchSelectedIds.value = new Set()
+  trashBatchAnchorIndex = -1
+}
+
+/** Ctrl/Meta+点击：加选/去选（锚点跟随最后勾选行，供 Shift 范围选为起点） */
+const toggleTrashSelect = (id: string, index: number) => {
+  const next = new Set(trashBatchSelectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  trashBatchSelectedIds.value = next
+  trashBatchAnchorIndex = next.size > 0 ? index : -1
+}
+
+/** Shift+点击：从锚点到当前行范围全选（追加不清空已有勾选；无锚点时从首行起选） */
+const selectTrashRange = (index: number) => {
+  if (trashBatchAnchorIndex < 0) trashBatchAnchorIndex = 0
+  const lo = Math.min(trashBatchAnchorIndex, index)
+  const hi = Math.max(trashBatchAnchorIndex, index)
+  const next = new Set(trashBatchSelectedIds.value)
+  for (let i = lo; i <= hi; i++) {
+    const t = trashTopTodos.value[i]
+    if (t) next.add(t.id)
+  }
+  trashBatchSelectedIds.value = next
+}
+
+/** 回收站卡片点击分流：Ctrl/Meta 加选、Shift 范围选、普通点击单个选中并清空多选。
+ *  单个选中复用 selectedTodoIndex 高亮通道（与列表视图同源），方向键可继续移动该选中 */
+const onTrashCardSelect = (index: number, e?: MouseEvent) => {
+  const todo = trashTopTodos.value[index]
+  if (!todo) return
+  if (e?.shiftKey) {
+    selectTrashRange(index)
+    selectTodo(index)
+    return
+  }
+  if (e?.ctrlKey || e?.metaKey) {
+    toggleTrashSelect(todo.id, index)
+    selectTodo(index)
+    return
+  }
+  clearTrashSelection()
+  selectTodo(index)
+}
+
+/** 全选/取消全选（仅顶级任务；子任务随父级联参与批量操作） */
+const toggleTrashSelectAll = () => {
+  trashBatchSelectedIds.value = trashAllSelected.value ? new Set() : new Set(trashTopTodos.value.map(t => t.id))
+}
+
+/** 切到回收站视图时拉取软删列表（每次进入刷新，保持与库一致），单选复位到首项；离开时清空多选 */
+watch(view, (v) => {
+  if (v === 'trash') {
+    void loadTrash()
+    selectedTodoIndex.value = 0
+  } else {
+    clearTrashSelection()
+  }
+})
+
+async function loadTrash() {
+  try {
+    trashTodos.value = await clipboardService.fetchDeletedTodos()
+  } catch (e) {
+    console.error('加载回收站失败:', e)
+    trashTodos.value = []
+  }
+}
+
+/** 恢复：清软删标记（子任务级联），刷新主列表与统计集合 */
+async function restoreTodo(id: string) {
+  const ok = await withDbWrite(() => clipboardService.restoreTodo(id), () =>
+    notifyIsland({ kind: 'error', text: t('todo.update_failed') }))
+  if (!ok) return
+  trashTodos.value = trashTodos.value.filter(t => t.id !== id && t.parentId !== id)
+  trashBatchSelectedIds.value.delete(id) // 单项恢复后同步多选集合，避免残留已不在列表的 id
+  notifyIsland({ kind: 'success', text: t('todo.island_restored') })
+  // 恢复的任务可能不在已加载页内，强制整表刷新
+  await fetchTodos({ force: true })
+}
+
+/** 确认后彻底删除：真 DELETE（子任务级联），不可恢复 */
+async function executeTodoPurge(id: string) {
+  const ok = await withDbWrite(() => clipboardService.purgeTodo(id))
+  if (!ok) return
+  trashTodos.value = trashTodos.value.filter(t => t.id !== id && t.parentId !== id)
+  trashBatchSelectedIds.value.delete(id) // 单项删除后同步多选集合，避免残留已不在列表的 id
+  removeTodo(t => t.id === id || t.parentId === id)
+  statsTodos.value = statsTodos.value.filter(t => t.id !== id && t.parentId !== id)
+  void reminderService.sync(statsTodos.value)
+  notifyIsland({ kind: 'success', text: t('todo.island_purged') })
+}
+
+/** 批量恢复所选：逐条清软删标记（子任务级联），完成后统一刷新主列表与提示 */
+async function batchRestoreTrash() {
+  const ids = [...trashBatchSelectedIds.value]
+  if (ids.length === 0) return
+  const restored = new Set<string>()
+  for (const id of ids) {
+    if (await withDbWrite(() => clipboardService.restoreTodo(id))) restored.add(id)
+  }
+  if (restored.size === 0) {
+    notifyIsland({ kind: 'error', text: t('todo.batch_restore_failed') })
+    return
+  }
+  trashTodos.value = trashTodos.value.filter(t => !restored.has(t.id) && !(t.parentId && restored.has(t.parentId)))
+  clearTrashSelection()
+  notifyIsland({ kind: 'success', text: t('todo.batch_restored', { n: restored.size }) })
+  await fetchTodos({ force: true })
+}
+
+/** 确认后批量彻底删除：逐条真 DELETE（子任务级联），不可恢复 */
+async function executeBatchTodoPurge() {
+  const ids = [...trashBatchSelectedIds.value]
+  if (ids.length === 0) return
+  const purged = new Set<string>()
+  for (const id of ids) {
+    if (await withDbWrite(() => clipboardService.purgeTodo(id))) purged.add(id)
+  }
+  if (purged.size === 0) {
+    notifyIsland({ kind: 'error', text: t('todo.batch_purge_failed') })
+    return
+  }
+  trashTodos.value = trashTodos.value.filter(t => !purged.has(t.id) && !(t.parentId && purged.has(t.parentId)))
+  removeTodo(t => purged.has(t.id) || (t.parentId != null && purged.has(t.parentId)))
+  statsTodos.value = statsTodos.value.filter(t => !(purged.has(t.id) || (t.parentId != null && purged.has(t.parentId))))
+  void reminderService.sync(statsTodos.value)
+  clearTrashSelection()
+  notifyIsland({ kind: 'success', text: t('todo.batch_purged', { n: purged.size }) })
+}
+
+// ===== 拖拽层级调整：落在目标任务卡片上 = 变为它的子任务（顶级/子任务均可作拖拽源） =====
+async function handleDrop(targetId: string, pos: 'before' | 'after' | 'child') {
+  const srcId = draggingId.value
+  draggingId.value = null
+  if (!srcId || srcId === targetId) return
+  const src = findTodo(srcId)
+  const target = findTodo(targetId)
+  if (!src || !target) return
+  if (pos !== 'child') return // 同级重排已随手动排序模式移除，仅保留层级调整
+  if (src.parentId && src.parentId === targetId) return // 拖回当前父级 = 无操作
+
+  // 单层嵌套：目标必须是顶级任务；带子任务的任务不能变为子任务（避免出现孙层级）
+  if (target.parentId || (childrenMap.value.get(srcId)?.length ?? 0) > 0) return
+  const siblings = todos.value.filter(t => t.parentId === targetId && t.id !== srcId)
+  src.parentId = targetId
+  src.sortOrder = siblings.length ? Math.max(...siblings.map(s => s.sortOrder ?? 0)) + 1 : 0
+  src.updated_at = String(Date.now())
+  const ok = await withDbWrite(() => clipboardService.updateTodo(src), () =>
+    notifyIsland({ kind: 'error', text: t('todo.update_failed') }))
+  if (!ok) return
+  syncTodoRef(src)
+}
+
+/** 列表空白区松手：拖的是子任务 = 提升为顶级（拖出子任务列表的快捷方式；顶级任务无操作） */
+function onListDrop() {
+  const id = draggingId.value
+  draggingId.value = null
+  if (!id) return
+  if (findTodo(id)?.parentId) void promoteTodo(id)
+}
+
+/** 子任务提升为顶级：parentId 置空（写 NULL），追加到顶级末尾 */
+async function promoteTodo(id: string) {
+  const child = findTodo(id)
+  if (!child?.parentId) return
+  const maxOrder = topTodos.value.reduce((m, t) => Math.max(m, t.sortOrder ?? 0), -1)
+  child.parentId = undefined
+  child.sortOrder = maxOrder + 1
+  child.updated_at = String(Date.now())
+  const ok = await withDbWrite(() => clipboardService.updateTodo(child), () =>
+    notifyIsland({ kind: 'error', text: t('todo.update_failed') }))
+  if (!ok) return
+  syncTodoRef(child)
+}
+
+/** 添加子任务：继承父级分类/优先级，排序追加到兄弟末尾 */
+async function addChild(parentId: string, title: string) {
+  const parent = findTodo(parentId)
+  if (!parent || parent.parentId) return
+  const nowMs = Date.now()
+  const siblings = todos.value.filter(t => t.parentId === parentId)
+  const child: Todo = {
+    id: uuidv4(),
+    title,
+    description: '',
+    completed: 0,
+    priorityLevel: parent.priorityLevel,
+    category: parent.category ?? '',
+    dueDate: '',
+    remindMode: 'smart',
+    remindRules: [],
+    parentId,
+    sortOrder: siblings.length ? Math.max(...siblings.map(s => s.sortOrder ?? 0)) + 1 : 0,
+    tags: [],
+    links: [],
+    created_at: String(nowMs),
+    updated_at: String(nowMs),
+  }
+  const ok = await withDbWrite(() => clipboardService.insertTodo(child), (error) =>
+    notifyIsland({ kind: 'error', text: t('todo.island_add_failed', { reason: islandErrText(error) }) }))
+  if (!ok) return
+  todos.value.push(child)
+  statsTodos.value.push(child)
+  void reminderService.sync(statsTodos.value)
+  notifyIsland({ kind: 'success', text: t('todo.island_added', { title: title.slice(0, 100) }) })
+}
+
+// ===== 任务模板：一键应用 / 将当前表单存为模板（存 KV，跨会话保留） =====
+const { templates, saveTemplate, removeTemplate } = useTodoTemplates()
+
+/** 当前表单存为模板：模板名取任务标题（重名允许，以 id 区分） */
+async function saveAsTemplate() {
+  const title = newTodo.value.title.trim()
+  if (!title) return
+  const ok = await saveTemplate({
+    name: title,
+    title,
+    description: newTodo.value.description,
+    priorityLevel: newTodo.value.priorityLevel,
+    category: newTodo.value.category,
+    tags: parseTagsText(newTodo.value.tagsText),
+    recurrence: newTodo.value.recurrence ? { ...newTodo.value.recurrence } : undefined,
+  })
+  if (ok) notifyIsland({ kind: 'success', text: t('todo.template_saved') })
+}
+
+/** 应用模板：回填表单（模板不携带截止时间/提醒——多与具体任务时间相关） */
+function applyTemplate(tpl: TodoTemplate, close: () => void) {
+  showAddForm.value = true
+  advancedOpen.value = true
+  newTodo.value.title = tpl.title
+  newTodo.value.description = tpl.description
+  newTodo.value.priorityLevel = tpl.priorityLevel
+  if (tpl.category) newTodo.value.category = tpl.category
+  newTodo.value.tagsText = tpl.tags.join(' ')
+  newTodo.value.recurrence = tpl.recurrence ? { ...tpl.recurrence } : undefined
+  close()
+}
+
+// ===== 自然语言录入：一句话 → AI 解析 → 回填表单（需在设置页接入 AI） =====
+const nlpText = ref('')
+const nlpParsing = ref(false)
+
+async function parseNlp() {
+  const text = nlpText.value.trim()
+  if (!text || nlpParsing.value) return
+  nlpParsing.value = true
+  try {
+    const result = await parseTodoFromText(text, { categories: categories.value })
+    showAddForm.value = true
+    advancedOpen.value = true
+    newTodo.value.title = result.title
+    newTodo.value.description = result.description
+    newTodo.value.priorityLevel = result.priorityLevel
+    if (result.category) newTodo.value.category = result.category
+    if (result.dueDate) newTodo.value.dueDate = result.dueDate
+    newTodo.value.tagsText = result.tags.join(' ')
+    nlpText.value = ''
+    notifyIsland({ kind: 'success', text: t('todo.nlp_done') })
+  } catch (e) {
+    const code = e instanceof Error ? e.message : String(e)
+    const key = code === NLP_ERR_NOT_CONFIGURED
+        ? 'todo.nlp_no_ai'
+        : code === NLP_ERR_BAD_RESPONSE ? 'todo.nlp_bad_response' : 'todo.nlp_failed'
+    notifyIsland({ kind: 'error', text: t(key, { reason: code.slice(0, 60) }) })
+  } finally {
+    nlpParsing.value = false
+  }
+}
+
 const setFilter = (filter: string) => {
   currentFilter.value = filter
 }
@@ -664,18 +1130,9 @@ const setSort = (sort: string) => {
 // 筛选/排序下拉：UiDropdown 统一管理开关（点击开/关、外部点击与 Escape 收起、选择后自动收起）
 
 const fetchTodos = async (opts?: { force?: boolean }) => {
-  // 上一轮未完成不重叠；写库进行中跳过本轮（防止拿旧数据覆盖乐观更新造成复选框回跳/竞态）
-  if (fetching) return
-  if (!opts?.force && pendingWrites > 0) return
-  fetching = true
+  // 全量拉取（in-flight 去重 + 写库挂起）被跳过或失败时，本地刷新同样跳过
+  if (!(await fetchStatsAll(opts))) return
   try {
-    // 确保调度服务已启动（幂等；正常由 app.vue 更早启动，此处兜底覆盖"直达待办 Tab"的场景）
-    await reminderService.start()
-    // 全量查询（500 条上限）仅用于统计卡片与提醒调度，不参与列表渲染
-    const fetchedTodos = await clipboardService.fetchTodos({ value: { searchContent: '' } });
-    statsTodos.value = fetchedTodos
-    // 把最新列表同步给调度服务（内部按计划 diff，仅增删变化的定时器；首个 sync 处于补发阶段）
-    void reminderService.sync(fetchedTodos)
     // 搜索态：保持搜索结果的实时刷新（全量 LIKE 查询，一次性展示全部匹配），不被普通列表覆盖
     const q = searchQuery.value.trim()
     if (q) {
@@ -691,8 +1148,6 @@ const fetchTodos = async (opts?: { force?: boolean }) => {
     await refreshLoaded()
   } catch (error) {
     console.error("Failed to fetch todos:", error);
-  } finally {
-    fetching = false
   }
 }
 
@@ -706,7 +1161,7 @@ watch(searchQuery, (q) => {
 async function onSearchQueryChange(q: string) {
   if (!q) {
     // 等待轮询中的全量刷新结束再重置（busy 互斥导致跳过时最多重试 2 秒）
-    while (fetching) await new Promise(r => setTimeout(r, 50))
+    while (isFetching()) await new Promise(r => setTimeout(r, 50))
     for (let i = 0; i < 20; i++) {
       if (await reload()) break
       await new Promise(r => setTimeout(r, 100))
@@ -723,10 +1178,14 @@ async function onSearchQueryChange(q: string) {
 
 // 生命周期
 onMounted(async () => {
+  // 全局搜索跳转：必须先于首个 await 注册——面板在切 Tab 挂载后立即派发搜索词，
+  // 若排在 await fetchTodos() 之后注册会错过这次派发
+  bus.on('global-search:jump', onGlobalSearchJump)
   await fetchTodos() // 先完成首次加载并进入调度（含启动补发汇总）
 
-  // 方向键下移到已加载末尾时，触发加载下一页（todoStore 由全局方向键命令驱动）
-  setTodoLoadMoreHook(() => { if (hasMore.value) void loadMore() })
+  // 方向键下移到已加载末尾时，触发加载下一页（todoStore 由全局方向键命令驱动）；
+  // 回收站视图无分页语义，方向键只做选中移动
+  setTodoLoadMoreHook(() => { if (view.value !== 'trash' && hasMore.value) void loadMore() })
 
   // Ctrl+F：聚焦待办搜索框
   bus.on('focus-search', onFocusSearch)
@@ -737,41 +1196,25 @@ onMounted(async () => {
   // Del：删除当前选中的待办
   bus.on('todo:delete-request', onDeleteRequest)
 
-  // 仅在 Tauri 桌面容器内定时从数据库刷新列表（数据同步用；提醒由调度服务的精确定时器负责）。
-  // 3s 粒度 + in-flight 去重 + 签名跳过 + 写库期间挂起；窗口隐藏（托盘驻留）时暂停轮询。
-  if (isTauri()) {
-    pollTimer = setInterval(() => {
-      if (!document.hidden) void fetchTodos()
-    }, 3000)
-    // 窗口重新可见时立即刷新一次
-    document.addEventListener('visibilitychange', onVisibilityChange)
-  }
+  // 数据刷新节奏由 useTodoPolling 接管（提醒由调度服务的精确定时器负责）
 })
 
-/** 窗口从隐藏恢复可见：立即拉取一次，弥补暂停期间的空窗 */
-const onVisibilityChange = () => {
-  if (!document.hidden) void fetchTodos()
-}
-
 onBeforeUnmount(() => {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-  document.removeEventListener('visibilitychange', onVisibilityChange)
   // 提醒定时器由主窗口的 reminderService 持有，切 Tab 卸载本组件不影响提醒
   setTodoLoadMoreHook(null)
   if (searchTimer) clearTimeout(searchTimer)
   bus.off('focus-search', onFocusSearch)
   bus.off('todo:edit-request', onEditRequest)
   bus.off('todo:delete-request', onDeleteRequest)
+  bus.off('global-search:jump', onGlobalSearchJump)
 })
 
-/** 列表同步：过滤排序结果 → todoStore（供方向键选择/编辑使用），并修正越界选中 */
-watch(filteredAndSortedTodos, (list) => {
-  todoList.value = list
-  if (selectedTodoIndex.value >= list.length) {
-    selectedTodoIndex.value = Math.max(0, list.length - 1)
+/** 列表同步：顶级任务列表 → todoStore（供方向键选择/编辑使用，子任务不参与导航），并修正越界选中。
+ *  视图感知：回收站视图下方向键/单选的导航对象切换为回收站顶级任务（与列表视图同一套通道） */
+watch([view, topTodos, trashTopTodos], ([v, list]) => {
+  todoList.value = v === 'trash' ? trashTopTodos.value : list
+  if (selectedTodoIndex.value >= todoList.value.length) {
+    selectedTodoIndex.value = Math.max(0, todoList.value.length - 1)
   }
   if (selectedTodoIndex.value < 0) {
     selectedTodoIndex.value = 0
@@ -784,13 +1227,11 @@ const onEditRequest = () => {
   editSignal.value += 1
 }
 
-/** Del 键：对当前选中待办打开内联删除确认框（与点击卡片删除按钮同一流程，视口居中） */
+/** Del 键：对当前选中待办执行软删（进回收站，可恢复；与点击卡片删除按钮同一流程） */
 const onDeleteRequest = () => {
-  // 确认框已打开时不重复响应（轮询刷新可能已改变选中项，避免确认框跳到别的任务上）
-  if (deleteConfirmVisible.value) return
   const todo = todoList.value[selectedTodoIndex.value]
   if (!todo) return
-  deleteTodo(todo.id)
+  void deleteTodo(todo.id)
 }
 
 /** 点击列表行：选中对应索引 */
@@ -801,5 +1242,13 @@ const selectTodoIndex = (index: number) => {
 /** Ctrl+F 聚焦待办搜索框 */
 const onFocusSearch = () => {
   nextTick(() => todoSearchInput.value?.focus())
+}
+
+/** 全局搜索跳转：写入搜索词走既有防抖搜索管道（全量查库替换展示）；
+ *  视图强制回列表——日历/回收站不展示搜索结果，停在原视图会表现为"跳转无效果" */
+const onGlobalSearchJump = (p: GlobalSearchJumpDetail) => {
+  if (p.module !== 'todo') return
+  view.value = 'list'
+  searchQuery.value = p.query
 }
 </script>

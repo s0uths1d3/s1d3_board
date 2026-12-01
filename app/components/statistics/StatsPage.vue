@@ -26,6 +26,12 @@ import {
   type SeriesRow, type GhostRow,
 } from '~/src/statistics/chartMath';
 import dbService from '~/src/db/dbService';
+import type { Todo } from '~/src/entities';
+import { isTodoOverdue } from '~/src/todo/overdue';
+import { activeTab } from '~/composables/useTabs';
+import { TAB_KEYS } from '~/src/tabs/tabKeys';
+import { filter, resetClips } from '~/src/commands/local/clipboardStore';
+import { FestivalQuoteBanner } from '~/festival-eggs';
 
 const { t, tName, locale } = useI18n();
 
@@ -108,6 +114,20 @@ const growth = ref<{ pct: number | null; diff: number }>({ pct: null, diff: 0 })
 /** 来源应用 Top（区间内复制条数；失败/无数据为空数组）；icon = 真实程序图标（PNG data URL，null 回退纯文本名） */
 const srcApps = ref<{ app: string; cnt: number; icon: string | null }[]>([]);
 
+/** 待办概览（当前存量快照，自待办页迁入）：总数 / 完成率 / 按时率；null = 尚未加载 */
+const todoOverview = shallowRef<{ total: number; completion: number; onTime: number } | null>(null);
+
+/** 由未软删全量任务计算概览三项；口径与原待办页一致（无样本显示 0） */
+function computeTodoOverview(list: Todo[]): { total: number; completion: number; onTime: number } {
+  const total = list.length;
+  const completion = total === 0 ? 0 : Math.round((list.filter(x => x.completed).length / total) * 100);
+  const finishedWithDue = list.filter(x => x.completed && x.dueDate);
+  const onTime = finishedWithDue.length === 0
+    ? 0
+    : Math.round((finishedWithDue.filter(x => !isTodoOverdue(x, Date.now())).length / finishedWithDue.length) * 100);
+  return { total, completion, onTime };
+}
+
 /** 拉取榜单应用的真实图标：app_icons 缓存优先，未命中由 Rust 按名实时提取并回填。
  *  图标直接并入榜单条目（单数据源，避免 Map 与榜单跨 ref 同步）；榜单随区间切换
  *  重建，响应返回时校验榜单引用，过期响应直接丢弃（防竞态错配） */
@@ -172,7 +192,7 @@ async function load(opts?: { skeleton?: boolean }) {
   const rs = ++rangeSeq;
   const ts = ++trendSeq;
   try {
-    const [sum, s, tg, tl, scores, ad, week, srcTop, earliest] = await Promise.all([
+    const [sum, s, tg, tl, scores, ad, week, srcTop, earliest, todoList] = await Promise.all([
       statsService.getStatsRange(from, to),
       statsService.getDailySeries(from, to, trendFields.value),
       computeTags(from, to),
@@ -185,9 +205,12 @@ async function load(opts?: { skeleton?: boolean }) {
       dbService.fetchSourceAppTop(from, to, 5).catch(() => []),
       // 最早统计日期（全部范围的热力图起点，查询极轻）
       statsService.getEarliestDate().catch(() => null),
+      // 待办概览（当前存量，与日期区间无关；进页/切范围顺带刷新，失败不阻塞整页）
+      dbService.fetchTodos({ value: { searchContent: '' } }).catch(() => [] as Todo[]),
     ]);
     if (rs !== rangeSeq) return; // 已有更新的 load 会话，丢弃本响应
     stats.value = sum;
+    todoOverview.value = computeTodoOverview(todoList);
     series.value = s;
     tags.value = tg;
     title.value = tl;
@@ -321,14 +344,12 @@ const metricCards = computed(() => {
 /** Tab 访问分布（§7.4）；每行标签附 hover 说明 */
 const tabDist = computed(() => {
   const s = stats.value;
-  const items = [
-    { id: 'clip', name: t('titlebar.clip'), value: s.tab_clip ?? 0 },
-    { id: 'todo', name: t('titlebar.todo'), value: s.tab_todo ?? 0 },
-    { id: 'note', name: t('titlebar.note'), value: s.tab_note ?? 0 },
-    { id: 'pinned', name: t('titlebar.pinned'), value: s.tab_pinned ?? 0 },
-    { id: 'setting', name: t('titlebar.setting'), value: s.tab_setting ?? 0 },
-    { id: 'statistics', name: t('titlebar.statistics'), value: s.tab_statistics ?? 0 },
-  ].filter(i => i.value > 0);
+  // Tab 行由 TAB_KEYS 单点派生（~/src/tabs/tabKeys）：新增 Tab 自动进分布，无需改此列表
+  const items = TAB_KEYS.map(key => ({
+    id: key,
+    name: t(`titlebar.${key}`),
+    value: s[`tab_${key}`] ?? 0,
+  })).filter(i => i.value > 0);
   const total = items.reduce((sum, i) => sum + i.value, 0);
   return items.map(i => ({
     ...i,
@@ -675,6 +696,13 @@ function srcTip(a: { app: string; cnt: number }): string {
   return t('statistics.src_tip', { app: a.app, n: fmtNum(a.cnt), p: String(pct) });
 }
 
+/** 点击来源应用 → 跳剪贴板 Tab 并按该应用筛选（复用主列表 sourceApp 过滤条件） */
+async function openClipsByApp(app: string) {
+  filter.value.sourceApp = app;
+  await resetClips();
+  activeTab.value = 'clip';
+}
+
 /** 趋势图逐点 hover 描述：本期值 + 上一等长区间对照值（有幽灵数据时追加） */
 function barTip(idx: number): string {
   const point = series.value[idx];
@@ -688,6 +716,8 @@ function barTip(idx: number): string {
 
 <template>
   <div class="space-y-4 pb-8">
+    <!-- 节日引言横幅（festival-eggs 注入模块通用挂载点）：哪个节日说什么由模块注册表登记 -->
+    <FestivalQuoteBanner />
     <!-- ===== 范围切换栏（§7.2，与应用时长页共用 RangeBar）===== -->
     <RangeBar
       v-model="range"
@@ -806,6 +836,42 @@ function barTip(idx: number): string {
               <template v-else>{{ card.value }}</template>
             </div>
             <div class="mt-0.5 text-xs uppercase tracking-wide text-ink-faint">{{ card.name }}</div>
+          </div>
+        </div>
+
+        <!-- ===== 待办概览（当前存量快照，不随日期范围变化；自待办页迁入）===== -->
+        <div v-if="todoOverview">
+          <div class="mb-3 text-xs uppercase tracking-wide text-ink-faint">{{ t('statistics.todo_overview') }}</div>
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div class="glass-card flex items-center gap-3 rounded-2xl p-4 shadow-soft">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+              </svg>
+            </div>
+            <div class="min-w-0 flex-1 text-xs uppercase tracking-wide text-ink-faint">{{ t('todo.total') }}</div>
+            <div class="text-xl font-semibold text-ink tabular-nums"><AnimatedNumber :value="todoOverview.total" /></div>
+          </div>
+
+          <div class="glass-card flex items-center gap-3 rounded-2xl p-4 shadow-soft">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+              </svg>
+            </div>
+            <div class="min-w-0 flex-1 text-xs uppercase tracking-wide text-ink-faint">{{ t('todo.completion_rate') }}</div>
+            <div class="text-xl font-semibold text-ink tabular-nums"><AnimatedNumber :value="todoOverview.completion" />%</div>
+          </div>
+
+          <div class="glass-card flex items-center gap-3 rounded-2xl p-4 shadow-soft">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+            </div>
+            <div class="min-w-0 flex-1 text-xs uppercase tracking-wide text-ink-faint">{{ t('todo.on_time_rate') }}</div>
+            <div class="text-xl font-semibold text-ink tabular-nums"><AnimatedNumber :value="todoOverview.onTime" />%</div>
+          </div>
           </div>
         </div>
 
@@ -974,7 +1040,13 @@ function barTip(idx: number): string {
             </div>
             <div v-if="srcApps.length === 0" class="text-sm text-ink-faint">{{ t('statistics.src_empty') }}</div>
             <div v-else class="space-y-2">
-              <div v-for="(a, i) in srcApps" :key="a.app" class="flex cursor-default items-center gap-3" v-tip="srcTip(a)">
+              <div
+                v-for="(a, i) in srcApps"
+                :key="a.app"
+                class="flex cursor-pointer items-center gap-3 transition-opacity hover:opacity-80"
+                v-tip="srcTip(a)"
+                @click="openClipsByApp(a.app)"
+              >
                 <span class="w-5 shrink-0 text-xs tabular-nums" :class="i === 0 ? 'font-semibold text-gold' : 'text-ink-faint'">{{ i + 1 }}</span>
                 <span class="flex w-32 shrink-0 items-center gap-1.5 text-sm text-ink">
                   <!-- 真实程序图标（app_icons 采样库 / Rust 按名实时提取）；无图标回退纯文本名 -->

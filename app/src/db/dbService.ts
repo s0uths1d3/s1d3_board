@@ -1,4 +1,4 @@
-import type { ClipboardData,Note,Todo,PinnedClip,ClipScheme } from "../entities";
+import type { ClipboardData,Note,Todo,PinnedClip,ClipScheme, PinnedGroup } from "../entities";
 import { appConnection } from "../core/db/appConnection";
 import { runDatabaseMigrations } from "../core/db/migrator";
 import { createSettingsRepository, type SettingsRepository } from "../core/db/repositories/settingsRepository";
@@ -14,6 +14,7 @@ import type { PageQuery } from "../core/db/sql";
 import statsService from "~/src/statistics/statsService";
 import { dateRangeToMs } from "~/src/statistics/chartMath";
 import { startClipboardListener, suppressUseCountBump } from "../clipboard/clipboardListener";
+import { getActivePinnedGroupId } from "../pinned/activeGroup";
 
 /**
  * 数据库服务门面：
@@ -45,7 +46,6 @@ class DatabaseService {
             conn: appConnection,
             getKeyValue: (key) => this.settings.getKeyValue(key),
             recordStats: (partial) => statsService.record(partial),
-            revokeStats: (date, partial) => statsService.revoke(date, partial),
         });
         this.pinnedClip = createPinnedClipRepository({ conn: appConnection });
         this.todo = createTodoRepository({ conn: appConnection, recordStats: (partial) => statsService.record(partial) });
@@ -95,6 +95,12 @@ class DatabaseService {
         return this.clipboard.fetchClipboardSingleData(id);
     }
 
+    /** 最近 sinceMs 后落库图片条目的二维码文本（Ctrl+B 内容源；只读 qr_text，不解析原图） */
+    public async fetchRecentImageQr(sinceMs: number): Promise<{ qrText: string | null } | null> {
+        await this.ensureDbInitialized();
+        return this.clipboard.fetchRecentImageQr(sinceMs);
+    }
+
     /** 区间内复制来源应用 Top N（统计页"来源应用"榜；YYYY-MM-DD 闭区间，内部换算毫秒边界） */
     public async fetchSourceAppTop(from: string, to: string, limit = 5): Promise<{ app: string; cnt: number }[]> {
         await this.ensureDbInitialized();
@@ -112,12 +118,6 @@ class DatabaseService {
     public async purgeExpiredClips(): Promise<number> {
         await this.ensureDbInitialized();
         return this.clipboard.purgeExpiredClips();
-    }
-
-    /** 字段级加密标记切换（仅文本条目；加密/解密在 Rust 侧完成，密钥不出进程） */
-    public async setClipboardEncrypted(id: number, encrypted: boolean): Promise<void> {
-        await this.ensureDbInitialized();
-        return this.clipboard.setClipboardEncrypted(id, encrypted);
     }
 
     /** 磁盘图片缓存清理（图片缓存上限可设置，默认 256MB；孤儿文件 + 不常用原图优先淘汰）。
@@ -160,17 +160,12 @@ class DatabaseService {
         return this.clipboard.deleteClipboardData(id);
     }
 
-    /** 永久抹除：删除条目 + 联动原图文件 + 统计回冲（敏感内容防护闭环，见仓储同名方法） */
-    public async purgeClipboardData(id: number): Promise<void> {
-        await this.ensureDbInitialized();
-        return this.clipboard.purgeClipboardData(id);
-    }
-
     // ===== 常用剪贴（pinned_clip）=====
 
+    /** 常用剪贴列表：默认只取当前分组（分组间互不干扰） */
     public async fetchPinnedClips(page?: PageQuery): Promise<PinnedClip[]> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.fetchPinnedClips(page);
+        return this.pinnedClip.fetchPinnedClips(page, getActivePinnedGroupId());
     }
 
     public async fetchPinnedClip(id: number): Promise<PinnedClip | undefined> {
@@ -178,14 +173,22 @@ class DatabaseService {
         return this.pinnedClip.fetchPinnedClip(id);
     }
 
+    /** 新增常用剪贴：写入当前分组（Ctrl+U 添加/复制添加均落当前组） */
     public async insertPinnedClip(content: string, type: 'text' | 'image', name?: string, source?: string): Promise<void> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.insertPinnedClip(content, type, name, source);
+        return this.pinnedClip.insertPinnedClip(content, type, name, source, getActivePinnedGroupId());
     }
 
+    /** 批量回填常用剪贴手动顺序（拖拽重排落位） */
+    public async updatePinnedClipSortOrder(items: Array<{ id: number; sortOrder: number }>): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.updatePinnedClipSortOrder(items);
+    }
+
+    /** 内容查重：限定当前分组（不同分组可各自保留同一条内容） */
     public async isPinnedContentExist(content: string, type: 'text' | 'image'): Promise<boolean> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.isPinnedContentExist(content, type);
+        return this.pinnedClip.isPinnedContentExist(content, type, getActivePinnedGroupId());
     }
 
     /** 更新常用剪贴项：tags 可选（undefined=不变，null/''=清空，tags 数组序列化 JSON） */
@@ -203,6 +206,35 @@ class DatabaseService {
     public async deletePinnedClip(id: number): Promise<void> {
         await this.ensureDbInitialized();
         return this.pinnedClip.deletePinnedClip(id);
+    }
+
+    // ===== 常用剪贴分组 =====
+
+    /** 分组列表（按 sort_order 升序，含各组条目数） */
+    public async listPinnedGroups(): Promise<PinnedGroup[]> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.listPinnedGroups();
+    }
+
+    public async createPinnedGroup(name: string): Promise<PinnedGroup> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.createPinnedGroup(name);
+    }
+
+    public async renamePinnedGroup(id: number, name: string): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.renamePinnedGroup(id, name);
+    }
+
+    public async reorderPinnedGroups(orderedIds: number[]): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.reorderPinnedGroups(orderedIds);
+    }
+
+    /** 删除分组：move = 组内内容迁移到 targetId；delete = 内容一起删除 */
+    public async deletePinnedGroup(id: number, mode: 'move' | 'delete', targetId?: number): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.deletePinnedGroup(id, mode, targetId);
     }
 
     /**
@@ -346,6 +378,26 @@ class DatabaseService {
         return this.note.deleteNote(noteId);
     }
 
+    public async purgeNote(noteId: string): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.note.purgeNote(noteId);
+    }
+
+    public async restoreNote(noteId: string): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.note.restoreNote(noteId);
+    }
+
+    public async updateNoteSortOrder(items: Array<{ id: string; sortOrder: number }>): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.note.updateNoteSortOrder(items);
+    }
+
+    public async fetchDeletedNotes(page?: PageQuery): Promise<Note[]> {
+        await this.ensureDbInitialized();
+        return this.note.fetchDeletedNotes(page);
+    }
+
     public async fetchNotes(filter: any, page?: PageQuery): Promise<Note[]> {
         await this.ensureDbInitialized();
         return this.note.fetchNotes(filter, page);
@@ -371,9 +423,27 @@ class DatabaseService {
         return this.todo.deleteTodo(todoId);
     }
 
+    /** 彻底删除（回收站中清除）：真 DELETE，父任务连带子任务 */
+    public async purgeTodo(todoId: string): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.todo.purgeTodo(todoId);
+    }
+
+    /** 从回收站恢复（软删任务）：清 deleted_at，子任务随父级联 */
+    public async restoreTodo(todoId: string): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.todo.restoreTodo(todoId);
+    }
+
     public async fetchTodos(filter: any, page?: PageQuery): Promise<Todo[]> {
         await this.ensureDbInitialized();
         return this.todo.fetchTodos(filter, page);
+    }
+
+    /** 回收站列表：已软删任务，按删除时间倒序 */
+    public async fetchDeletedTodos(page?: PageQuery): Promise<Todo[]> {
+        await this.ensureDbInitialized();
+        return this.todo.fetchDeletedTodos(page);
     }
 
     public async fetchSingleTodo(todoId: string): Promise<Todo | undefined> {

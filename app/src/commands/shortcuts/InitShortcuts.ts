@@ -16,7 +16,9 @@ import {ClipboardSlotPasteCommand} from "~/src/commands/local/ClipboardSlotPaste
 import {ContextEditCommand} from "~/src/commands/local/ContextEditCommand"
 import {CreateNoteCommand} from "~/src/commands/local/CreateNoteCommand"
 import {FocusSearchCommand} from "~/src/commands/local/FocusSearchCommand"
+import {GlobalSearchCommand} from "~/src/commands/local/GlobalSearchCommand"
 import {CycleColorSchemeCommand} from "~/src/commands/local/CycleColorSchemeCommand"
+import {CyclePinnedGroupCommand} from "~/src/commands/local/CyclePinnedGroupCommand"
 import {BubbleToggleCommand} from "~/src/commands/local/BubbleToggleCommand"
 import dbService from "~/src/db/dbService";
 import { normalizeShortcutKey } from "~/utils/shortcutFormat";
@@ -39,7 +41,11 @@ const contextEditCommand = new ContextEditCommand()
 // Ctrl+N：新建便签
 const createNoteCommand = new CreateNoteCommand()
 const focusSearchCommand = new FocusSearchCommand()
+// Ctrl+P：全局搜索命令面板
+const globalSearchCommand = new GlobalSearchCommand()
 const cycleColorSchemeCommand = new CycleColorSchemeCommand()
+// Ctrl+G：切换常用剪贴分组（单键循环）
+const cyclePinnedGroupCommand = new CyclePinnedGroupCommand()
 const pinnedClipCommands = Array.from({ length: 10 }, (_, i) => new PinnedClipPasteCommand(i + 1))
 
 const clipboardSlotCommands = Array.from({ length: 10 }, (_, i) => new ClipboardSlotPasteCommand(i + 1))
@@ -138,6 +144,18 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         enabled: true
     },
     {
+        // 切换常用剪贴分组：全局快捷键（应用未聚焦时也可切组）；
+        // holdRepeat：按住组合键再按住 G 会按节拍连续切换，松开 G 立即停止
+        id: 'cycle_pinned_group',
+        key: 'Control+G',
+        defaultKey: 'Control+G',
+        scope: 'global',
+        command: cyclePinnedGroupCommand,
+        title: 'shortcut.cycle_pinned_group',
+        enabled: true,
+        holdRepeat: true
+    },
+    {
         id: 'toggle_always_on_top',
         key: 'Control+T',
         defaultKey: 'Control+T',
@@ -171,6 +189,15 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         scope: 'local',
         command: focusSearchCommand,
         title: 'shortcut.find_in_tab',
+        enabled: true
+    },
+    {
+        id: 'global_search',
+        key: 'CommandOrControl+P',
+        defaultKey: 'CommandOrControl+P',
+        scope: 'local',
+        command: globalSearchCommand,
+        title: 'shortcut.global_search',
         enabled: true
     },
     {
@@ -210,7 +237,7 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         command: clipboardSlotCommands[i]!,
         title: 'shortcut.slot_paste',
         enabled: true
-    }))
+    })),
 ];
 
 /** 响应式快捷键列表（自定义后实时反映到设置页与注册表） */

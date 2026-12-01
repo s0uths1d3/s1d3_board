@@ -164,15 +164,16 @@ function pointSv(e: PointerEvent) {
 
 <template>
   <div class="space-y-2">
-    <!-- 预设色板 -->
-    <div v-if="presets.length > 0" class="grid grid-cols-5 gap-1.5">
+    <!-- 预设色板：固定方形色块，色多时自动换行，避免宽屏下被拉伸成长条 -->
+    <div v-if="presets.length > 0" class="flex flex-wrap gap-1.5">
       <button
           v-for="c in presets"
           :key="c"
           type="button"
-          class="h-6 w-full rounded-md border transition-transform hover:scale-105"
+          class="h-6 w-6 shrink-0 rounded-md border transition-transform hover:scale-110"
           :class="safeValue === c.toLowerCase() ? 'border-ink ring-1 ring-ink/40' : 'border-white/50'"
           :style="{ backgroundColor: c }"
+          :title="c"
           @click="update(c)"
       />
     </div>

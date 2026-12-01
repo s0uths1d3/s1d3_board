@@ -53,9 +53,6 @@ notify-rust = "4"
 # AI API Key 系统凭据库存储（Windows Credential Manager / macOS Keychain / Linux Secret Service）：
 # Key 明文不再落 SQLite；凭据库故障由前端降级 KV 明文并警示
 keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
-# 剪贴板条目字段级加密（AES-256-GCM，密钥存系统凭据库）：aes-gcm 带随机 nonce 加解密 + rand 密钥/nonce 生成
-aes-gcm = "0.10"
-rand = "0.8"
 # 二维码识别（quircs：C 库 quirc 的 Rust 绑定，cc 编译）：复制图片时从像素解码 QR 链接
 # （环盘/灵动岛展示）。选型：quirc 是 Android 等主流扫描器的识别引擎，对 Logo 遮挡码
 # （微信/QQ 群二维码）的网格检测与纠错解码比 rqrr 更强；输入为 1 字节/像素灰度缓冲
@@ -67,6 +64,16 @@ quircs = "0.10"
 qrcode = { version = "0.14", default-features = false, features = ["image"] }
 
 [target.'cfg(windows)'.dependencies]
+# Windows 原生 OCR（Windows.Media.Ocr WinRT 接口）：windows-sys 不含 WinRT，
+# 需 windows 元数据 crate；版本与 tauri 传递依赖一致（0.59），复用同一份编译产物
+windows = { version = "0.59", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+] }
 windows-sys = { version = "0.59", features = [
     "Win32_System_LibraryLoader",
     "Win32_Foundation",
@@ -82,6 +89,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_Graphics_Dwm",
 ] }
 
 # 应用使用时长：macOS 前台应用名/图标与切换通知（AppKit）

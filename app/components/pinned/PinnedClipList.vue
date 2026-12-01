@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import clipboardService from '~/src/db/dbService';
 import type { PinnedClip } from '~/src/entities';
 import { useFormatDate } from '~/composables/useFormatDate';
@@ -7,7 +7,10 @@ import { findNearestInDirection } from '~/utils/focusNavigation';
 import { useInfiniteList } from '~/composables/useInfiniteList';
 import { useI18n } from '~/composables/useI18n';
 import { notifyIsland, type IslandKind } from '~/composables/useCopyIsland';
+import { useLongPressReorder } from '~/composables/useLongPressReorder';
 import DeleteConfirm from '~/components/common/DeleteConfirm.vue';
+import PinnedGroupBar from '~/components/pinned/PinnedGroupBar.vue';
+import { initPinnedGroups, registerPinnedGroupRefresh } from '~/src/commands/local/pinnedGroups';
 
 const { t } = useI18n();
 const formatDateLocalized = useFormatDate();
@@ -15,7 +18,7 @@ const formatDateLocalized = useFormatDate();
 /** 常用剪贴管理页：不限量存储、可单条删除（确认框防误删），瀑布流卡片，右滑置顶，时间倒序（置顶优先）。
  *  仅前 10 条支持 Ctrl+1~0 快捷粘贴（对应卡片角标序号）。
  *  流式加载：首屏只加载第一页，滚动到底部自动加载下一页（pinned 无轮询，仅在操作后刷新已加载范围）。 */
-const { items: clips, loading, hasMore, sentinel, refreshLoaded } = useInfiniteList<PinnedClip>({
+const { items: clips, loading, hasMore, sentinel, refreshLoaded, reload } = useInfiniteList<PinnedClip>({
   fetchPage: (offset, limit) => clipboardService.fetchPinnedClips({ offset, limit }),
   pageSize: 40,
   onError: () => { errorMsg.value = t('clip.pinned_load_failed'); },
@@ -65,6 +68,85 @@ const pinnedColumns = computed(() => {
 /** 类型判定：链接（文本且 http(s) 开头） */
 function isLink(item: PinnedClip) {
   return item.type === 'text' && /^https?:\/\//i.test(item.content.trim());
+}
+
+// ===== 长按拖拽排序（与导航/设置分组同一套交互；'xy' 自由 2D 适配双列瀑布流）=====
+const draggingId = ref<number | null>(null);
+
+// ===== 重排 FLIP 动画：双列分属两个容器，TransitionGroup 无法跨容器 FLIP——
+// 跨列移动会节点重建瞬移落位，与同列滑行混在一起即拖动观感鬼畜。改为手动 FLIP：
+// 变更前记录各卡视口矩形，DOM 更新后按新旧矩形差反向偏移，WAAPI 从旧视觉位置
+// 平滑滑向新槽位；动画被更快的新重排打断时取消旧帧、从当前视觉位置重定向，不跳变
+const flipAnims = new Map<HTMLElement, Animation>();
+
+/** 包裹一次顺序变更：mutate 前后各采一次卡片矩形，对位移过的卡片播放 FLIP 滑行 */
+async function flipMove(mutate: () => void): Promise<void> {
+  const before = new Map<string, DOMRect>(
+      queryPinnedCards().map((el) => [el.dataset.reorderKey ?? '', el.getBoundingClientRect()]),
+  );
+  mutate();
+  await nextTick();
+  for (const el of queryPinnedCards()) {
+    const prev = before.get(el.dataset.reorderKey ?? '');
+    flipAnims.get(el)?.cancel();
+    flipAnims.delete(el);
+    if (!prev) continue; // 新挂载（非移动）的卡片不参与 FLIP
+    const now = el.getBoundingClientRect();
+    const dx = prev.left - now.left;
+    const dy = prev.top - now.top;
+    if (!dx && !dy) continue;
+    flipAnims.set(el, el.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    ));
+  }
+}
+
+const pinnedReorder = useLongPressReorder({
+  container: '#pinned-clip-root .pinned-grid',
+  items: '.pinned-card',
+  axis: 'xy',
+  // 列优先 DOM 序 ≠ 行优先数组序：回放还原与 onReorder 都以数组序为基准
+  orderOf: () => clips.value.map(c => String(c.id)),
+  onReorder: (fromKey, toKey) => {
+    const from = clips.value.findIndex(c => String(c.id) === fromKey);
+    const to = clips.value.findIndex(c => String(c.id) === toKey);
+    if (from < 0 || to < 0 || from === to) return;
+    void flipMove(() => {
+      const next = [...clips.value];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved!);
+      clips.value = next;
+    });
+  },
+  onDrop: () => { void persistOrder(); },
+  onStateChange: (k) => { draggingId.value = k == null ? null : Number(k); },
+});
+
+/** 拖拽落位：整列回填手动顺序（sort_order 从 1 起，0 保留为「未排序」标记，
+ *  未加载的存量续接在已加载序列之后） */
+async function persistOrder() {
+  try {
+    await clipboardService.updatePinnedClipSortOrder(
+        clips.value.map((c, i) => ({ id: c.id, sortOrder: i + 1 })),
+    );
+  } catch (e) {
+    console.error('保存常用剪贴排序失败:', e);
+    showHint(t('clip.pinned_save_failed'), 'error');
+  }
+}
+
+/** 卡片按下：编辑态与输入/按钮区不启动长按拖拽（输入框文字选择不受干扰） */
+function onCardPointerDown(item: PinnedClip, e: PointerEvent) {
+  if (editingId.value != null) return;
+  if ((e.target as HTMLElement).closest('input, textarea, button, a, select')) return;
+  pinnedReorder.pressStart(String(item.id), e);
+}
+
+/** 卡片点击：长按拖拽结束后的 click 抑制选中切换（拖动 ≠ 点击） */
+function onCardClick(idx: number) {
+  if (pinnedReorder.consumeDragged()) return;
+  selectedIndex.value = idx;
 }
 function typeLabelKey(item: PinnedClip) {
   if (item.type === 'image') return 'common.image';
@@ -127,10 +209,18 @@ function cancelEdit() {
   editingId.value = null;
 }
 
-/** 置顶/取消置顶（item.pinned_at 为操作前的状态）：成功灵动岛反馈，失败 error 提示 */
+/** 置顶/取消置顶（item.pinned_at 为操作前的状态）：成功灵动岛反馈，失败 error 提示。
+ *  手动顺序为唯一排序（pinned_at 仅作图钉标识）：置顶 = 移到列表最前并回填手动顺序 */
 async function togglePin(item: PinnedClip) {
   try {
-    await clipboardService.pinPinnedClip(item.id, !item.pinned_at);
+    const pinning = !item.pinned_at;
+    await clipboardService.pinPinnedClip(item.id, pinning);
+    if (pinning) {
+      void flipMove(() => {
+        clips.value = [item, ...clips.value.filter(c => c.id !== item.id)];
+      });
+      await persistOrder();
+    }
     await load();
     showHint(item.pinned_at ? t('clip.unpinned_now') : t('clip.pinned_now'));
   } catch (e) {
@@ -249,12 +339,29 @@ async function onKeydown(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
-  load();
+/** 分组切换：选中态回到首项，列表清空重查第一页（分组数据互不干扰） */
+let unregisterGroupRefresh: (() => void) | null = null;
+
+onMounted(async () => {
+  // 先恢复当前分组（决定列表查询范围），再加载首屏
+  await initPinnedGroups();
+  unregisterGroupRefresh = registerPinnedGroupRefresh(async () => {
+    selectedIndex.value = 0;
+    // reload 在加载互斥时返回 false：短暂等待后重试，确保切组后列表一定按新分组重查
+    for (let i = 0; i < 10; i++) {
+      if (await reload()) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  });
+  await load();
   window.addEventListener('keydown', onKeydown, true);
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown, true);
+  unregisterGroupRefresh?.();
+  unregisterGroupRefresh = null;
+  flipAnims.forEach(a => a.cancel());
+  flipAnims.clear();
 });
 </script>
 
@@ -262,32 +369,47 @@ onUnmounted(() => {
   <!-- 边距与宽度由外壳统一提供（main px-4 + max-w-6xl），各模块保持一致 -->
   <div id="pinned-clip-root">
     <div class="rounded-2xl p-4">
+      <!-- 分组栏：与卡片同宽对齐，展示全部分组与当前组，点击切组（列表重置重查），齿轮进入分组管理 -->
+      <PinnedGroupBar />
+
       <p v-if="errorMsg" class="mb-2 text-sm text-danger">{{ errorMsg }}</p>
       <p v-if="loading && clips.length === 0" class="mb-2 text-sm text-ink-faint">{{ t('common.loading') }}</p>
-      <p v-if="!loading && clips.length === 0" class="mb-2 text-sm text-ink-faint">
-        {{ t('clip.pinned_empty') }}
-      </p>
+      <!-- 空状态：与待办/便签页同款「大图标 + 主文案 + 次级引导」居中样式（图钉图标与常用剪贴语义一致） -->
+      <div v-if="!loading && clips.length === 0" class="py-20 text-center">
+        <svg class="mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 17v5" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+        </svg>
+        <p class="text-lg text-ink-faint">{{ t('clip.pinned_empty') }}</p>
+        <p class="mt-2 text-xs text-ink-faint/70">{{ t('clip.pinned_empty_hint') }}</p>
+      </div>
 
       <!-- 双列独立堆叠（行优先槽位）：偶数槽位入左列、奇数入右列——Ctrl+1 左上、Ctrl+2 右上、
            Ctrl+3 紧贴 Ctrl+1 正下方。用列容器 flex 纵向堆叠而非 grid 行轨道：
            grid 每行高度由该行最高卡决定，同行矮卡下方会被撑出大块空白（视觉间隔失真），
            列内独立堆叠则上下间距恒等于 gap-3，与左右一致 -->
-      <div v-if="clips.length" class="grid grid-cols-2 items-start gap-3">
+      <div v-if="clips.length" class="pinned-grid grid grid-cols-2 items-start gap-3">
+        <!-- 列容器为普通 div：重排/置顶的滑行动画由 flipMove 手动 FLIP 呈现
+             （TransitionGroup 无法跨容器做 FLIP，跨列移动只能瞬移） -->
         <div v-for="(col, ci) in pinnedColumns" :key="ci" class="flex flex-col gap-3">
           <div
               v-for="entry in col"
               :key="entry.item.id"
               class="pinned-card"
               :data-idx="entry.idx"
+              :data-reorder-key="String(entry.item.id)"
               :class="selectedIndex === entry.idx ? 'is-selected' : ''"
-              @click="selectedIndex = entry.idx"
+              @pointerdown="onCardPointerDown(entry.item, $event)"
+              @click="onCardClick(entry.idx)"
           >
           <div
               class="relative overflow-hidden rounded-2xl border bg-surface-field/70 shadow-soft transition-all"
-              :class="selectedIndex === entry.idx ? 'border-gold ring-2 ring-gold/60' : 'border-accent'"
+              :class="[
+                draggingId == null && selectedIndex === entry.idx ? 'border-gold ring-2 ring-gold/60' : 'border-accent',
+                draggingId === entry.item.id ? 'cursor-grabbing opacity-50 scale-[0.98]' : '',
+              ]"
           >
-            <!-- 卡片主体 -->
-            <div class="relative select-none">
+            <!-- 卡片主体（长按 0.5s 可拖动排序；输入/按钮区按下不触发） -->
+            <div class="relative select-none" v-tip="t('clip.pinned_drag_hint')">
               <!-- 序号角标 + 置顶标识（仅前 10 条支持 Ctrl+1~0 快捷粘贴，故只显示前 10 条角标） -->
               <div class="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-1">
                 <span v-if="entry.idx < 10" class="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-gold">Ctrl+{{ slotKey(entry.idx) }}</span>
@@ -373,15 +495,15 @@ onUnmounted(() => {
 
                 <!-- 操作按钮（编辑/置顶/删除） -->
                 <div class="flex items-center gap-1 border-t border-accent/50 px-3 py-2">
-                  <button type="button" class="btn-soft btn-circle p-1.5" v-tip="t('common.edit')" @click="startEdit(entry.item)" @pointerdown.stop.prevent>
+                  <button type="button" class="btn-soft btn-circle p-1" v-tip="t('common.edit')" @click="startEdit(entry.item)" @pointerdown.stop.prevent>
                     <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
                   </button>
-                  <button type="button" class="btn-soft btn-circle p-1.5" v-tip="entry.item.pinned_at ? t('clip.unpinned') : t('clip.pinned')" @click="togglePin(entry.item)" @pointerdown.stop.prevent>
+                  <button type="button" class="btn-soft btn-circle p-1" v-tip="entry.item.pinned_at ? t('clip.unpinned') : t('clip.pinned')" @click="togglePin(entry.item)" @pointerdown.stop.prevent>
                     <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
                     </svg>
                   </button>
-                  <button type="button" class="btn-soft btn-circle p-1.5 text-danger" v-tip="t('common.delete')" @click="requestDelete(entry.item)" @pointerdown.stop.prevent>
+                  <button type="button" class="btn-soft btn-circle p-1 text-danger" v-tip="t('common.delete')" @click="requestDelete(entry.item)" @pointerdown.stop.prevent>
                     <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
                   </button>
                 </div>
@@ -392,7 +514,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 流式加载：sentinel 进入视口时自动加载下一页；到底后显示"已全部加载" -->
+      <!-- 流式加载：sentinel 进入视口时自动加载下一页 -->
       <div
           v-if="hasMore && clips.length"
           ref="sentinel"
@@ -401,7 +523,6 @@ onUnmounted(() => {
         <span v-if="loading">{{ t('clip.loading_more') }}</span>
         <span v-else>{{ t('clip.scroll_more') }}</span>
       </div>
-      <div v-else-if="clips.length" class="py-4 text-center text-xs text-ink-faint">{{ t('clip.no_more') }}</div>
     </div>
 
     <!-- 删除确认框（内联组件，与剪贴板/便签一致，视口居中） -->

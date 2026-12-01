@@ -56,14 +56,19 @@ describe('mergeAiSegments', () => {
     it('AI 产出去重后追加，标记 ai-analysis', () => {
         const added = mergeAiSegments(base, { keywords: ['关键词'], summary: '一句话总结' });
         expect(added).toEqual([
-            { text: '关键词', extractorId: 'ai-analysis' },
-            { text: '一句话总结', extractorId: 'ai-analysis' },
+            { text: '关键词', extractorId: 'ai-analysis', aiKind: 'keyword' },
+            { text: '一句话总结', extractorId: 'ai-analysis', aiKind: 'summary' },
         ]);
+    });
+
+    it('按关键词 → 要点 → 总结顺序标注片段类型', () => {
+        const added = mergeAiSegments([], { keywords: ['k'], bullets: ['b'], summary: 's' });
+        expect(added.map(s => s.aiKind)).toEqual(['keyword', 'bullet', 'summary']);
     });
 
     it('与基础片段重复（含空白差异）的产出被过滤', () => {
         const added = mergeAiSegments(base, { keywords: ['本地  片段', '新词'], summary: '另一段 ' });
-        expect(added).toEqual([{ text: '新词', extractorId: 'ai-analysis' }]);
+        expect(added).toEqual([{ text: '新词', extractorId: 'ai-analysis', aiKind: 'keyword' }]);
     });    it('关键词之间互判重复', () => {
         const added = mergeAiSegments([], { keywords: ['a', 'a '], summary: '' });
         expect(added).toHaveLength(1);
@@ -72,7 +77,7 @@ describe('mergeAiSegments', () => {
     it('总长度封顶：不把基础列表挤超 cap', () => {
         const near = normalizeSegments([{ text: 'x' }], 1);
         const added = mergeAiSegments(near, { keywords: ['k1', 'k2'], summary: 's' }, 2);
-        expect(added).toEqual([{ text: 'k1', extractorId: 'ai-analysis' }]);
+        expect(added).toEqual([{ text: 'k1', extractorId: 'ai-analysis', aiKind: 'keyword' }]);
     });
 
     it('空关键词与空总结产出为空', () => {

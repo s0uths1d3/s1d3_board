@@ -390,12 +390,12 @@ CREATE TABLE IF NOT EXISTS clip_templates
                         },
                         Migration {
                             version: 18,
-                            description: "Extend clipboard with rich-text/encrypted columns, relax type CHECK; add pinned_clip tags",
+                            description: "Extend clipboard with rich-text column, relax type CHECK; add pinned_clip tags",
                             kind: MigrationKind::Up,
                             sql: r#"
 -- clipboard.type 在 v3 定义时带 CHECK (type IN ('text','image')) 约束，无法直接存
 -- 富文本(html)/文件(files)类型；SQLite 不支持 DROP CONSTRAINT，按标准流程重建表放宽约束，
--- 同时补齐富文本与加密标记两列（与前端 ensureFeatureColumns 兜底逻辑同 DDL）。
+-- 同时补齐富文本列（与前端 ensureFeatureColumns 兜底逻辑同 DDL）。
 CREATE TABLE clipboard_v18
 (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -410,15 +410,13 @@ CREATE TABLE clipboard_v18
     source_app   TEXT,
     qr_text      TEXT,
     -- 富文本正文（HTML）：仅 html 类型条目有值，content 保持纯文本语义（搜索/岛显示/合并复制）
-    html_content TEXT,
-    -- 字段级加密标记：1 = content 存 S1ENC1 加密载荷（AES-256-GCM，密钥在 OS 凭据库）
-    encrypted    INTEGER NOT NULL DEFAULT 0
+    html_content TEXT
 );
 
 INSERT INTO clipboard_v18
-    (id, content, created_at, source, is_favorite, category, count, updated_at, type, source_app, qr_text, html_content, encrypted)
+    (id, content, created_at, source, is_favorite, category, count, updated_at, type, source_app, qr_text, html_content)
 SELECT
-    id, content, created_at, source, is_favorite, category, count, updated_at, type, source_app, qr_text, NULL, 0
+    id, content, created_at, source, is_favorite, category, count, updated_at, type, source_app, qr_text, NULL
 FROM clipboard;
 
 DROP TABLE clipboard;
@@ -435,6 +433,102 @@ UPDATE sqlite_sequence SET seq = (SELECT MAX(id) FROM clipboard) WHERE name = 'c
 
 -- 常用剪贴板：条目标签（tags 存 JSON 字符串数组，应用层解析）
 ALTER TABLE pinned_clip ADD COLUMN tags TEXT;
+                            "#
+                        },
+                        Migration {
+                            version: 19,
+                            description: "Extend todo with recurrence/subtask/tags/sort/trash/links columns",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 待办功能扩展六列（与前端 ensureFeatureColumns 兜底同 DDL）：
+-- 循环规则（JSON：{freq,interval,weekdays?,monthDay?,from}）；NULL = 不循环，子任务不参与
+ALTER TABLE todo ADD COLUMN recurrence TEXT;
+-- 子任务父任务 id（单层嵌套）；NULL = 顶级任务
+ALTER TABLE todo ADD COLUMN parent_id TEXT;
+-- 标签（JSON 字符串数组，应用层解析；'' = 无标签）
+ALTER TABLE todo ADD COLUMN tags TEXT;
+-- 兄弟作用域手动排序号（越大越靠后；未设置 0 时排序按创建时间兜底）
+ALTER TABLE todo ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+-- 软删时间戳（毫秒文本）；NULL = 未删除，删除任务先进回收站
+ALTER TABLE todo ADD COLUMN deleted_at TEXT;
+-- 链接/附件条目（JSON 数组 [{title,url}]；v1 仅链接）
+ALTER TABLE todo ADD COLUMN links TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_todo_parent ON todo (parent_id);
+CREATE INDEX IF NOT EXISTS idx_todo_deleted ON todo (deleted_at);
+                            "#
+                        },
+                        Migration {
+                            version: 20,
+                            description: "Extend note with pinned/tags/trash/remind columns",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 便签功能扩展四列（与前端 ensureNoteFeatureColumns 兜底同 DDL）：
+-- 置顶标记：1 = 置顶（置顶区优先展示，不受排序影响）
+ALTER TABLE note ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+-- 标签（JSON 字符串数组，应用层解析；'' = 无标签）
+ALTER TABLE note ADD COLUMN tags TEXT;
+-- 软删时间戳（毫秒文本）；NULL = 未删除，删除便签先进回收站
+ALTER TABLE note ADD COLUMN deleted_at TEXT;
+-- 提醒时刻（ISO 文本）；NULL = 无提醒
+ALTER TABLE note ADD COLUMN remind_at TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_note_deleted ON note (deleted_at);
+                            "#
+                        },
+                        Migration {
+                            version: 21,
+                            description: "Add note sort_order for manual drag ordering",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 手动排序序号（拖动重排持久化；应用层按 updated/created/color 排序时忽略此列）。
+-- 存量便签统一 0，首次进入手动排序时按当前可视顺序整列回填。
+ALTER TABLE note ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+                            "#
+                        },
+                        Migration {
+                            version: 22,
+                            description: "Add calendar tab stat column to daily_stat",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 新导航 Tab「日历」的访问统计列（与 v15 的 tab_app_usage 同模式）
+ALTER TABLE daily_stat ADD COLUMN tab_calendar INTEGER NOT NULL DEFAULT 0;
+                            "#
+                        },
+                        Migration {
+                            version: 23,
+                            description: "Add screenshot stat column to daily_stat",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 截图（snip）成功次数：独立于 clip_image 的截图动作计数（.docs/screenshot-spec.md P1-T5）
+ALTER TABLE daily_stat ADD COLUMN clip_screenshot INTEGER NOT NULL DEFAULT 0;
+                            "#
+                        },
+                        Migration {
+                            version: 24,
+                            description: "Create pinned_groups and add pinned_clip.group_id",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 常用剪贴分组：分组独立存放常用剪贴内容，可重命名 / 排序 / 删除；默认提供一个主分组
+CREATE TABLE IF NOT EXISTS pinned_groups
+(
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 初始默认分组（幂等：仅当表内无任何分组时插入）
+INSERT INTO pinned_groups (name, sort_order, is_default)
+SELECT '主分组', 0, 1
+WHERE NOT EXISTS (SELECT 1 FROM pinned_groups);
+
+-- 条目归属：存量数据统一归入默认分组 1
+ALTER TABLE pinned_clip ADD COLUMN group_id INTEGER NOT NULL DEFAULT 1;
+
+CREATE INDEX IF NOT EXISTS idx_pinned_group ON pinned_clip (group_id, sort_order);
                             "#
                         }
     ]

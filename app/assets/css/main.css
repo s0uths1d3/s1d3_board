@@ -63,7 +63,8 @@
   --c-line: 203 191 169;
   --c-gold: 196 167 125;
   --c-gold-soft: 217 195 163;
-  --c-on-gold: 255 255 255;
+  /* 琥珀主色明度较高，实底按钮/选中态用深墨字保证 ≥4.5:1（原白字仅约 2.2:1） */
+  --c-on-gold: 27 28 30;
   --c-ink: 74 68 56;
   --c-ink-soft: 107 99 84;
   --c-ink-faint: 154 144 128;
@@ -160,6 +161,13 @@
   --tip-text: 30 31 34;
 }
 
+/* 自定义主题（第五档）：令牌由 src/theme/themeApply.ts 在 <html> 上内联注入，
+   浅/深变体随系统或用户策略切换。此选择器仅作兜底：变量未注入时沿用
+   :root 暖米色，保证任何情况下界面都可读。 */
+[data-scheme='custom'] {
+  color-scheme: light;
+}
+
 /* 全局背景：斜向渐变 + 两处大尺寸光晕（颜色随配色切换） */
 body {
   position: relative;
@@ -197,6 +205,12 @@ body::after {
 }
 
 @layer components {
+  /* 全屏蒙层压暗：原生 rgb alpha（不走 Tailwind 透明度修饰符的 color-mix 编译），
+     保证任何 WebView 版本下必然渲染——模态浮层的蒙层失效会让下层元素"漏"出来 */
+  .overlay-dim {
+    background-color: rgb(0 0 0 / 0.42);
+  }
+
   /* 玻璃拟态（导航/弹层）：半透明面，随配色切换透明度 */
   .glass {
     background-color: rgb(var(--glass-bg) / var(--glass-bg-alpha));
@@ -256,9 +270,28 @@ body::after {
   .btn-soft {
     @apply rounded-xl border border-accent px-4 py-2 text-sm font-medium text-ink-soft transition-all duration-300 ease-soft hover:bg-secondary hover:shadow-xs;
   }
+  /* 圆形操作钮（等尺寸 + 圆形 + 内容居中）：搜索行/列表行工具按钮的统一形态，
+     配合 btn-soft 提供配色与悬停态；24px 紧凑尺寸适配搜索行的多按钮排布，
+     调用方以 p-0 / p-1 决定内容留白（16px 图标 + p-1 恰好占满） */
+  .btn-circle {
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full;
+  }
+  /* 幽灵图标钮（对齐顶部导航 nav-tab 的视觉语言：无边框纯图标 + rounded-lg，
+     激活态金色 / 非激活灰、hover 提亮；暂不引入 NavMotionIcon 分层动画） */
+  .icon-ghost {
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-all duration-300 ease-soft;
+  }
   .btn-gold {
     @apply rounded-xl bg-gold px-4 py-2 text-sm font-medium text-on-gold transition-all duration-300 ease-soft hover:bg-gold-soft hover:shadow-float;
   }
+}
+
+/* ===== 便签拖动期间全局禁选（StickyNoteItem 按住时给 body 挂类）=====
+   拖出钉桌时浏览器默认文本选择会选中卡片文字；仅按住期间生效，平时仍可拖选复制 */
+body.note-drag-selecting,
+body.note-drag-selecting * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 /* ===== 统一 hover 提示气泡（v-tip 指令，替代原生 title）===== */
@@ -292,6 +325,9 @@ body::after {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+
+/* 节日彩蛋样式已迁至 app/festival-eggs/styles/festival.css（经 nuxt.config css 数组全局注入，
+   含 [data-festival] 皮肤变量组、.s1d3-tip[data-festival] 气泡换装、.fav-badge-qixi 点缀） */
 
 /* 深色代码块（GitHub Dark 高亮风格） */
 .code-block {
@@ -420,14 +456,43 @@ body::after {
 /* Ctrl+Enter 保存成功：金色光晕向外扩散脉冲 */
 @keyframes note-saved-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(196, 167, 125, 0.55);
+    box-shadow: 0 0 0 0 rgb(var(--c-gold) / 0.55);
   }
   100% {
-    box-shadow: 0 0 0 14px rgba(196, 167, 125, 0);
+    box-shadow: 0 0 0 14px rgb(var(--c-gold) / 0);
   }
 }
 .note-saved {
   animation: note-saved-pulse 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ===== 桌面便签窗口入场：随「拖出钉桌」在光标松手点弹出（缩放回弹 + 淡入） ===== */
+@keyframes note-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) translateY(8px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.note-pop-in {
+  animation: note-pop-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ===== 便签拖动重排（TransitionGroup name=note）：FLIP 让位/落位动画 ===== */
+.note-move {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* 拖动源卡禁用 FLIP move 过渡：拖动态自带 scale(0.97)，FLIP 的 inline transform
+   会覆盖它（动画期间变 100%、结束又跳回 97% = 缩放跳动）；占位卡直接瞬移落位 */
+.note-move.note-drag-source {
+  transition: none;
 }
 
 

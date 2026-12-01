@@ -3,9 +3,7 @@ import type { DatabaseConnection } from '../connection';
 import type { ClipboardData } from '../../../entities';
 import { bus } from '../../events';
 import { resolveImageRows, deleteImageFileByRef, invalidateImageCache } from '../imageRef';
-import { encryptClipText, decryptClipText, isEncryptedContent } from '../../../clipboard/encryption';
-import { escapeLike, withPage, parseSearchTokens, likePatternFromToken, type PageQuery } from '../sql';
-import { toDateString } from '../../../../utils/datetime';
+import { withPage, parseSearchTokens, searchPattern, createSearchMatcher, type PageQuery } from '../sql';
 import type { RecordStats } from './noteRepository';
 
 /** 剪贴板默认保留上限：设置项 max_save_count 未设置/无效时生效（防 DB 无限膨胀） */
@@ -133,12 +131,16 @@ export interface ClipboardRepository {
     decodeQrText(id: number, content: string): Promise<string | null>;
     fetchClipboardData(filter: any, page?: PageQuery): Promise<ClipboardData[]>;
     fetchClipboardSingleData(id: number): Promise<ClipboardData | undefined>;
+    /**
+     * 最近 `sinceMs` 之后落库的图片条目的二维码文本（Ctrl+B 内容源）：
+     * 只读 qr_text 单列，不解析原图（避免数 MB 的图片字节跨 IPC）；
+     * 无最近图片返回 null，有图片但未识别出二维码返回 { qrText: null }。
+     */
+    fetchRecentImageQr(sinceMs: number): Promise<{ qrText: string | null } | null>;
     updateFavorite(id: number, value: number): Promise<void>;
     increaseUseCount(id: number): Promise<void>;
     increaseUseCountByContent(content: string): Promise<void>;
     deleteClipboardData(id: number): Promise<void>;
-    /** 永久抹除：删除条目 + 联动原图文件 + 统计回冲（文本条目按 created_at 当日扣回 clip_chars） */
-    purgeClipboardData(id: number): Promise<void>;
     /** 区间内按来源应用聚合的复制条数 Top N（统计页"来源应用"榜；startMs 含、endMs 不含） */
     fetchSourceAppTop(startMs: number, endMs: number, limit: number): Promise<{ app: string; cnt: number }[]>;
     /** 已记录条目的来源应用清单（全量去重 + 出现条数，按条数降序）：设置页"忽略来源应用"默认列表 */
@@ -151,15 +153,6 @@ export interface ClipboardRepository {
      */
     purgeExpiredClips(): Promise<number>;
     /**
-     * 字段级加密标记切换（仅文本条目；加密实现见 src-tauri/src/commands/secure.rs）：
-     * - encrypted=true：content 原地替换为 S1ENC1: 载荷（AES-256-GCM，密钥在 OS 凭据库），
-     *   encrypted 标记 1，明文派生列（html_content/qr_text）置 NULL——密文以 content UNIQUE 存储不破坏约束；
-     * - encrypted=false：载荷解密回明文，标记 0。
-     * 已处于目标状态时幂等返回；失败（凭据库不可用/密钥不符）抛出由调用方提示。
-     */
-    setClipboardEncrypted(id: number, encrypted: boolean): Promise<void>;
-    /**
-     * 磁盘图片缓存清理（可撤回清理的第一阶段，与「清空数据库」同款交互）：
      * 总占用超出「图片缓存上限」（image_cache_max_mb，默认 256MB）时，孤儿文件直接清、
      * 引用行按「使用次数少 → 最久未用」淘汰。本阶段只删 DB 行（victim 行先整行备份到
      * image_cleanup_backup 表），**文件一律不删**——待删清单暂存内存；5 秒窗口内
@@ -175,14 +168,12 @@ export interface ClipboardRepository {
     finalizeImageCleanup(): Promise<void>;
 }
 
-export function createClipboardRepository({ conn, getKeyValue, recordStats, revokeStats }: {
+export function createClipboardRepository({ conn, getKeyValue, recordStats }: {
     conn: DatabaseConnection;
     /** 读取设置 KV（裁剪上限 max_save_count / 全量查询动态上限）——注入设置仓储，避免反向依赖 */
     getKeyValue: (key: string) => Promise<string>;
     /** 统计埋点（fire-and-forget）——注入统计服务，仓储不直接依赖统计实现 */
     recordStats: RecordStats;
-    /** 统计回冲（永久抹除用，可缺省：测试桩未注入时跳过回冲） */
-    revokeStats?: (date: string, partial: Record<string, number>) => Promise<void>;
 }): ClipboardRepository {
     /** 本应用粘贴写入抑制窗口：窗口内 saveClipboard 的 ON CONFLICT 不递增 count
      *  （粘贴流程已由命令层显式 increaseUseCount，剪贴板监听再 bump 会双计） */
@@ -445,14 +436,18 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats, revo
 
             const favorite: number = filter.value.favorite;
             const content: string = filter.value.searchContent;
-            const type: string = filter.value.type ?? 'all';
+            // 类型多选筛选：[] / 缺省 = 全部类型（兼容未传该字段的旧调用）
+            const types: string[] = filter.value.types ?? [];
 
-            // 搜索关键词：高级搜索开启时空白拆分多词 AND、双引号短语为整句词元、`*` 为任意串通配符；
-            // 关闭时整串按字面单词元（advanced 缺省视为开启，兼容旧调用）
+            // 搜索词分组：高级搜索开启时组内词元 OR（| 相连）、组间 AND；`*` `?` 为通配符、
+            // 双引号短语为整句词元。关闭时整串按字面单词元（advanced 缺省视为开启，兼容旧调用）。
+            // 大小写区分开关（caseSensitive 缺省不区分，兼容旧调用）：区分时切 GLOB 算子（* ? 通配语义不变）
             const advanced = filter.value.advanced !== false;
-            const keywords = parseSearchTokens(content, advanced);
-            // 词元 → LIKE 模式：高级搜索下 `*` 映射通配符 %，其余字面；关闭高级搜索则全字面
-            const patterns = keywords.map(kw => `%${advanced ? likePatternFromToken(kw) : escapeLike(kw)}%`);
+            const caseSensitive = filter.value.caseSensitive === true;
+            const matcher = createSearchMatcher(caseSensitive);
+            const groups = parseSearchTokens(content, advanced).map(group =>
+                group.map(kw => matcher.wrap(searchPattern(kw, advanced, caseSensitive))),
+            );
 
             // 统一收集 WHERE 条件，按 $1/$2… 顺序编号参数
             const conds: string[] = [];
@@ -465,32 +460,47 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats, revo
                 params.push(favorite);
             }
 
-            if (type === 'image') {
-                // 仅图片：图片本体无文本内容，按二维码识别结果检索（未识别/无码 qr_text 为 NULL/''）
-                conds.push("type = 'image'");
-                for (const pattern of patterns) {
-                    paramIdx += 1;
-                    conds.push(`qr_text LIKE $${paramIdx} ESCAPE '\\'`);
-                    params.push(pattern);
-                }
-            } else if (type === 'text') {
-                // 仅文本：按内容逐词匹配（富文本条目随纯文本兜底一并命中）
-                conds.push("type IN ('text', 'html')");
-                for (const pattern of patterns) {
-                    paramIdx += 1;
-                    conds.push(`content LIKE $${paramIdx} ESCAPE '\\'`);
-                    params.push(pattern);
+            // 来源应用筛选（'' / 缺省 = 全部应用，兼容未传该字段的旧调用）
+            const sourceApp: string = filter.value.sourceApp ?? '';
+            if (sourceApp) {
+                paramIdx += 1;
+                conds.push(`source_app = $${paramIdx}`);
+                params.push(sourceApp);
+            }
+
+            if (types.length > 0) {
+                // 类型多选：每个词元在所选类型的对应字段中匹配（图片本体无文本，按二维码识别结果检索）。
+                // 类型 → [类型限定 SQL, 匹配字段]；组内（词元 × 类型）任一命中即可（OR），组间 AND
+                const condsByType: Array<[typeSql: string, field: string]> = [];
+                if (types.includes('text')) condsByType.push(["type IN ('text', 'html')", 'content']);
+                if (types.includes('files')) condsByType.push(["type = 'files'", 'content']);
+                if (types.includes('image')) condsByType.push(["type = 'image'", 'qr_text']);
+                for (const group of groups) {
+                    const parts: string[] = [];
+                    for (const pattern of group) {
+                        const perType = condsByType.map(([typeSql, field]) => {
+                            paramIdx += 1;
+                            params.push(pattern);
+                            return `(${typeSql} AND ${field} ${matcher.op} $${paramIdx}${matcher.suffix})`;
+                        });
+                        parts.push(perType.length === 1 ? perType[0]! : `(${perType.join(' OR ')})`);
+                    }
+                    conds.push(parts.length === 1 ? parts[0]! : `(${parts.join(' OR ')})`);
                 }
             } else {
                 // 默认（全部）：文本/富文本条目按内容匹配、图片条目按二维码识别结果匹配，
-                // 每个词命中任一即可；搜索词转义 % _ \，保证按字面匹配
-                for (const pattern of patterns) {
-                    paramIdx += 1;
-                    const pContent = paramIdx;
-                    paramIdx += 1;
-                    const pQr = paramIdx;
-                    conds.push(`((type IN ('text', 'html') AND content LIKE $${pContent} ESCAPE '\\') OR qr_text LIKE $${pQr} ESCAPE '\\')`);
-                    params.push(pattern, pattern);
+                // 组内任一模式命中任一字段即可（OR），组间 AND；搜索词按字面匹配（转义/大小写语义由 matcher 决定）
+                for (const group of groups) {
+                    const parts: string[] = [];
+                    for (const pattern of group) {
+                        paramIdx += 1;
+                        const pContent = paramIdx;
+                        paramIdx += 1;
+                        const pQr = paramIdx;
+                        parts.push(`((type IN ('text', 'html') AND content ${matcher.op} $${pContent}${matcher.suffix}) OR qr_text ${matcher.op} $${pQr}${matcher.suffix})`);
+                        params.push(pattern, pattern);
+                    }
+                    conds.push(parts.length === 1 ? parts[0]! : `(${parts.join(' OR ')})`);
                 }
             }
 
@@ -532,6 +542,17 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats, revo
             return (await resolveImageRows(data))[0]
         },
 
+        async fetchRecentImageQr(sinceMs: number): Promise<{ qrText: string | null } | null> {
+            const db = await conn.ready();
+            const rows = await db.select(
+                "SELECT qr_text FROM clipboard WHERE type = 'image' AND created_at >= $1 ORDER BY created_at DESC, id DESC LIMIT 1",
+                [sinceMs],
+            ) as { qr_text: string | null }[];
+            const row = rows[0];
+            if (!row) return null;
+            return { qrText: row.qr_text && row.qr_text.length > 0 ? row.qr_text : null };
+        },
+
         async updateFavorite(id: number, value: number): Promise<void> {
             await conn.executeWithRetry("UPDATE clipboard SET is_favorite = $2 WHERE id = $1", [id, value]);
             // 统计埋点（fire-and-forget）：收藏/取消收藏切换 +1
@@ -566,29 +587,6 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats, revo
             ) as { type: string; content: string }[];
             await db.execute("DELETE FROM clipboard WHERE id = $1", [id]);
             if (rows[0]?.type === 'image') deleteImageFileByRef(rows[0].content);
-        },
-
-        /**
-         * 永久抹除（区别于普通删除）：敏感内容防护的闭环——条目本体删除之外，
-         * 还要清掉统计痕迹：文本条目把当初计入的 clip_chars 从 created_at 当日扣回
-         * （普通删除不影响统计，永久抹除=数据+统计一起消失）。
-         * 图片条目照常联动删除原图文件（clip_image 计数不回冲，仅字符计数参与抹除）。
-         */
-        async purgeClipboardData(id: number): Promise<void> {
-            const db = await conn.ready();
-            const rows = await db.select(
-                "SELECT type, content, created_at, encrypted FROM clipboard WHERE id = $1", [id]
-            ) as { type: string; content: string; created_at: number; encrypted?: number }[];
-            const row = rows[0];
-            if (!row) return;
-            await db.execute("DELETE FROM clipboard WHERE id = $1", [id]);
-            if (row.type === 'image') deleteImageFileByRef(row.content);
-            // 加密条目的 content 是密文载荷（长度≠明文长度），当初计入统计的是明文长度且
-            // 明文已不可恢复（解密列已清）——跳过回冲，宁可统计多计也不写入错误扣减
-            if (row.encrypted === 1) return;
-            if (row.type === 'text' && typeof row.content === 'string' && row.content.length > 0) {
-                await revokeStats?.(toDateString(new Date(row.created_at)), { clip_chars: row.content.length });
-            }
         },
 
         async fetchSourceAppTop(startMs: number, endMs: number, limit: number): Promise<{ app: string; cnt: number }[]> {
@@ -643,35 +641,6 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats, revo
             }
             console.info(`[clipboard] 过期清理完成：删除 ${victims.length} 条（保留 ${days} 天）`);
             return victims.length;
-        },
-
-        async setClipboardEncrypted(id: number, encrypted: boolean): Promise<void> {
-            const db = await conn.ready();
-            const rows = await db.select<{ content: string; type: string }[]>(
-                "SELECT content, type FROM clipboard WHERE id = $1", [id]
-            );
-            const row = rows[0];
-            if (!row) throw new Error('clipboard entry not found');
-            if (row.type !== 'text') throw new Error('only text entries can be encrypted');
-            if (encrypted) {
-                if (isEncryptedContent(row.content)) return; // 已加密：幂等
-                const payload = await encryptClipText(row.content);
-                // 密文以 content UNIQUE 存储（明文丢失，但载荷仍可识别/解密回写）；
-                // 明文派生列一并清除（密文条目不留任何可读明文）
-                await conn.executeWithRetry(
-                    "UPDATE clipboard SET content = $1, encrypted = 1, html_content = NULL, qr_text = NULL WHERE id = $2",
-                    [payload, id]
-                );
-            } else {
-                if (!isEncryptedContent(row.content)) return; // 未加密：幂等
-                const plaintext = await decryptClipText(row.content);
-                await conn.executeWithRetry(
-                    "UPDATE clipboard SET content = $1, encrypted = 0 WHERE id = $2",
-                    [plaintext, id]
-                );
-            }
-            // 通知前端列表立即刷新（密文占位 ↔ 明文展示切换）
-            bus.emit('clipboard:changed');
         },
     };
 }

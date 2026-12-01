@@ -8,7 +8,7 @@ use app_lib::migrations::{migrations, MigrationKind};
 #[test]
 fn versions_strictly_increasing_from_one() {
     let ms = migrations();
-    assert_eq!(ms.len(), 17, "迁移数变化时本断言应同步更新");
+    assert_eq!(ms.len(), 24, "迁移数变化时本断言应同步更新");
     for (i, m) in ms.iter().enumerate() {
         assert_eq!(m.version, (i + 1) as i64, "版本号必须从 1 连续递增");
         assert!(matches!(m.kind, MigrationKind::Up));
@@ -44,8 +44,8 @@ fn chain_covers_expected_schema() {
     let all: String = migrations().iter().map(|m| m.sql).collect::<Vec<_>>().join("\n");
     for token in [
         "pinned_clip", "daily_stat", "app_usage", "app_icons",
-        "clip_rules", "clip_templates", "shortcut_binding",
-        "is_favorite", "updated_at",
+        "clip_rules", "clip_templates", "shortcut_binding", "pinned_groups",
+        "is_favorite", "updated_at", "group_id",
     ] {
         assert!(all.contains(token), "迁移链缺少 {token}");
     }

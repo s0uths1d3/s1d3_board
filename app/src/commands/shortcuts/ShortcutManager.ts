@@ -2,13 +2,95 @@ import { register, unregister } from '@tauri-apps/plugin-global-shortcut';
 import type { ShortcutConfig } from './ShortcutConfig';
 import statsService from "~/src/statistics/statsService";
 import { isEditingField } from "~/utils/focusNavigation";
+import { isElementDragging } from "~/src/core/dragState";
+
+/** 长按重复：首次触发后的等待（留出识别当前分组的视觉时间） */
+const HOLD_REPEAT_DELAY_MS = 500;
+/** 长按重复：之后的连续切换节拍（过快会导致看不清当前分组） */
+const HOLD_REPEAT_INTERVAL_MS = 350;
+/** 长按重复：安全上限（防止 Released 事件丢失时无限切换） */
+const HOLD_REPEAT_MAX_MS = 10000;
+
+/** 单个快捷键的长按重复定时器集合 */
+interface HoldRepeatState {
+    timeout?: ReturnType<typeof setTimeout>;
+    interval?: ReturnType<typeof setInterval>;
+    cap?: ReturnType<typeof setTimeout>;
+    /** 上一拍命令是否仍在执行：避免慢命令叠加造成切换错乱 */
+    busy?: boolean;
+}
 
 export class ShortcutManager {
     private localHandlers: (() => void)[] = [];
     /** JS 侧注册的全局快捷键清单：清理时逐个注销（见 unregisterAllGlobals） */
     private globalKeys: string[] = [];
+    /** 正在长按重复的快捷键（id → 定时器）：按住期间仅由定时器驱动，松开即清理 */
+    private holdTimers = new Map<string, HoldRepeatState>();
+    /** 失焦/隐藏守卫只绑定一次 */
+    private guardsBound = false;
+
+    /** 执行命令并埋点：长按重复与首次触发共用（异常不外抛，避免中断后续按键） */
+    private async triggerCommand(config: ShortcutConfig, event?: { state: 'Pressed' | 'Released' }): Promise<void> {
+        void statsService.record({ shortcut_count: 1 });
+        try {
+            await config.command.execute(event ?? { state: 'Pressed' });
+        } catch (e) {
+            console.error(`[Shortcut Command Failed] ${config.id}:`, e);
+        }
+    }
+
+    /**
+     * 开始长按重复：首次触发由调用方立即执行，这里只负责"按住后"的连续触发。
+     * 延迟 HOLD_REPEAT_DELAY_MS 后按 HOLD_REPEAT_INTERVAL_MS 节拍重复，松开主键即停止。
+     */
+    private startHoldRepeat(config: ShortcutConfig): void {
+        this.stopHoldRepeat(config.id);
+        const state: HoldRepeatState = {};
+        state.timeout = setTimeout(() => {
+            state.interval = setInterval(() => {
+                // 串行化：上一拍未完成时跳过本拍，避免命令堆积导致分组切换顺序错乱
+                if (state.busy) return;
+                state.busy = true;
+                void this.triggerCommand(config).finally(() => { state.busy = false; });
+            }, HOLD_REPEAT_INTERVAL_MS);
+        }, HOLD_REPEAT_DELAY_MS);
+        // 兜底：即使收不到 Released（窗口失焦/事件丢失）也不会无限切换
+        state.cap = setTimeout(() => this.stopHoldRepeat(config.id), HOLD_REPEAT_MAX_MS);
+        this.holdTimers.set(config.id, state);
+    }
+
+    /** 停止指定快捷键的长按重复（幂等） */
+    private stopHoldRepeat(id: string): void {
+        const state = this.holdTimers.get(id);
+        if (!state) return;
+        if (state.timeout) clearTimeout(state.timeout);
+        if (state.interval) clearInterval(state.interval);
+        if (state.cap) clearTimeout(state.cap);
+        this.holdTimers.delete(id);
+    }
+
+    /** 是否处于长按重复中（用于忽略系统自动重复上报的 Pressed，避免双倍切换） */
+    private isHolding(id: string): boolean {
+        return this.holdTimers.has(id);
+    }
+
+    /** 清空全部长按重复（失焦/隐藏/注销时调用，避免定时器悬挂） */
+    private stopAllHoldRepeats(): void {
+        for (const id of [...this.holdTimers.keys()]) this.stopHoldRepeat(id);
+    }
+
+    /** 窗口失焦、页面隐藏时强制停止长按重复：此时可能收不到 keyup / Released */
+    private bindGuards(): void {
+        if (this.guardsBound || typeof window === 'undefined') return;
+        this.guardsBound = true;
+        window.addEventListener('blur', () => this.stopAllHoldRepeats());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.stopAllHoldRepeats();
+        });
+    }
 
     async register(config: ShortcutConfig) {
+        this.bindGuards();
         // 未绑定（空 key）或单独禁用的快捷键不注册/不响应
         if (!config.key) {
             console.log(`[Shortcut Unbound] ${config.id}`);
@@ -27,14 +109,16 @@ export class ShortcutManager {
                 // 未注册过则忽略
             }
             await register(config.key, async (event) => {
-                // 统计埋点（fire-and-forget）：全局快捷键命中 +1
-                void statsService.record({ shortcut_count: 1 });
-                try {
-                    await config.command.execute(event);
-                } catch (e) {
-                    // 命令异常不再成为 unhandled rejection；也不影响后续按键
-                    console.error(`[Shortcut Command Failed] ${config.id}:`, e);
+                const state = (event as { state?: 'Pressed' | 'Released' } | undefined)?.state ?? 'Pressed';
+                // 松开主键：立即停止长按重复（Windows 侧 global-hotkey 轮询 GetAsyncKeyState 上报 Released）
+                if (state === 'Released') {
+                    this.stopHoldRepeat(config.id);
+                    return;
                 }
+                // 长按期间若系统重复上报 Pressed，交给定时器驱动，避免双倍切换
+                if (config.holdRepeat && this.isHolding(config.id)) return;
+                await this.triggerCommand(config, event as { state: 'Pressed' | 'Released' });
+                if (config.holdRepeat) this.startHoldRepeat(config);
             });
             if (!this.globalKeys.includes(config.key)) this.globalKeys.push(config.key);
             console.log(`[Global Shortcut Registered] ${config.key}`);
@@ -102,20 +186,20 @@ export class ShortcutManager {
                 const isMatch = mainKeyMatch && modifierMatch;
 
                 if (isMatch) {
+                    // 拖拽进行中 Esc 让位：元素拖动（待办重排/变子任务、日历改期、便签重排/拖出钉桌）
+                    // 期间按 Esc 的语义是「取消本次拖拽」（组件自带 Esc 取消 / 浏览器取消 DnD），
+                    // 不执行 hide_window；不 preventDefault 以保留浏览器取消拖拽的默认行为。
+                    if (config.id === 'hide_window' && isElementDragging()) return;
                     // 命中本地快捷键：阻止默认行为（如 Enter 在输入框的换行/提交），避免与命令重复触发。
                     // stopImmediatePropagation 阻断同 window 上其余局部快捷键监听器，
                     // 保证最先注册的 Ctrl+←/→ 切换标签拥有最高优先级，且不产生双重触发。
                     e.preventDefault();
                     e.stopPropagation();
                     e.stopImmediatePropagation();
-                    // 统计埋点（fire-and-forget）：局部快捷键命中 +1
-                    void statsService.record({ shortcut_count: 1 });
-                    try {
-                        await config.command.execute({state: 'Pressed'});
-                    } catch (err) {
-                        // 命令异常不再成为 unhandled rejection
-                        console.error(`[Shortcut Command Failed] ${config.id}:`, err);
-                    }
+                    // 已进入长按重复：忽略系统自动重复的 keydown（重复触发由定时器统一节拍）
+                    if (config.holdRepeat && this.isHolding(config.id)) return;
+                    await this.triggerCommand(config, { state: 'Pressed' });
+                    if (config.holdRepeat) this.startHoldRepeat(config);
                 } else if (pressedKey === 'arrowup' || pressedKey === 'arrowdown') {
                     // 方向键即使未命中命令也阻止默认滚动，避免页面随方向键滚动
                     e.preventDefault();
@@ -123,6 +207,19 @@ export class ShortcutManager {
             };
             window.addEventListener('keydown', handler);
             this.localHandlers.push(() => window.removeEventListener('keydown', handler));
+            // 长按重复：监听主键松开即停止（只认主键，松开修饰键不停止——与全局 Released 语义一致）
+            if (config.holdRepeat) {
+                const releaseKey = (config.key.split('+').pop() ?? '').trim().toLowerCase();
+                const releaseIsDigit = /^[0-9]$/.test(releaseKey);
+                const upHandler = (e: KeyboardEvent) => {
+                    const matched = releaseIsDigit
+                        ? (e.code ?? '').toLowerCase() === `digit${releaseKey}`
+                        : e.key.toLowerCase() === releaseKey;
+                    if (matched) this.stopHoldRepeat(config.id);
+                };
+                window.addEventListener('keyup', upHandler);
+                this.localHandlers.push(() => window.removeEventListener('keyup', upHandler));
+            }
             console.log(`[Local Shortcut Registered] ${config.key}`);
         }
     }
@@ -173,6 +270,8 @@ export class ShortcutManager {
 
     /** 注销所有快捷键 */
     async unregisterAll() {
+        // 先停长按重复，避免定时器在注销后继续驱动命令
+        this.stopAllHoldRepeats();
         await this.unregisterAllGlobals();
         this.unregisterAllLocals();
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from '~/composables/useI18n';
 import type { RingSegment } from '~/src/smart-clip/ringSegments';
 
@@ -21,12 +21,37 @@ const emit = defineEmits<{
   select: [];
   paste: [];
   pin: [];
+  /** 落地分发：把片段文本转待办/存便签（跨模块动作，overlay → bubble 转发主窗口执行） */
+  dispatch: [action: 'todo' | 'note'];
 }>();
 
 const { t } = useI18n();
 
-const isAi = props.segment.extractorId === 'ai-analysis';
+const isAi = computed(() => props.segment.extractorId === 'ai-analysis');
+const aiKind = computed(() => (isAi.value ? props.segment.aiKind : undefined));
 const num = String(props.index + 1).padStart(2, '0');
+
+/**
+ * 内容类型徽标：原始片段固定标「原文」，AI 产出按关键词/要点/总结分别标注。
+ * 两类内容必须能一眼区分，避免把 AI 生成内容误认为原文。
+ */
+const badgeLabel = computed(() => {
+  if (!isAi.value) return t('bubble.badge_original');
+  if (aiKind.value === 'keyword') return t('bubble.badge_ai_keyword');
+  if (aiKind.value === 'bullet') return t('bubble.badge_ai_bullet');
+  return t('bubble.badge_ai_summary');
+});
+
+/**
+ * 内容类型底色类：原文 / 关键词 / 要点 / 总结各自独立背景色块，帮助用户快速识别模块归属。
+ * 颜色全部由主题 token 经 color-mix 动态派生（无硬编码色值），随浅色 / 深色 / 自定义配色自适应。
+ */
+const kindBgClass = computed(() => {
+  if (!isAi.value) return 'ring-bg-original';
+  if (aiKind.value === 'keyword') return 'ring-bg-keyword';
+  if (aiKind.value === 'bullet') return 'ring-bg-bullet';
+  return 'ring-bg-summary';
+});
 
 // 入场：挂载即播（卡片只在有片段时挂载，AI 补位/翻页重挂自然重播）；
 // 双 rAF 保证首帧即动，且窗口 hidden 期间 WebView2 节流 rAF，动画不会提前跑完
@@ -68,9 +93,10 @@ function onPointerMove(e: PointerEvent): void {
     <div
         class="relative flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border transition-all duration-200 ease-soft"
         :class="[
+          kindBgClass,
           selected
-            ? 'border-gold bg-surface-field ring-2 ring-gold/60 shadow-[0_0_4px_rgb(var(--c-gold)/0.5),0_0_20px_rgb(var(--c-gold)/0.4)]'
-            : 'border-line bg-surface/95 backdrop-blur-md hover:-translate-y-0.5 hover:border-accent hover:shadow-float',
+            ? 'border-gold ring-2 ring-gold/60 shadow-[0_0_4px_rgb(var(--c-gold)/0.5),0_0_20px_rgb(var(--c-gold)/0.4)]'
+            : 'border-line backdrop-blur-md hover:-translate-y-0.5 hover:border-accent hover:shadow-float',
           pulse ? 'ring-sel-pulse' : '',
         ]">
       <div class="flex shrink-0 items-center justify-between px-2.5 pt-1.5">
@@ -79,8 +105,31 @@ function onPointerMove(e: PointerEvent): void {
             :class="selected ? 'text-gold' : 'text-ink-faint/80'">{{ num }}</span>
         <div class="flex items-center gap-1">
           <span
-              v-if="isAi"
-              class="rounded bg-gold/15 px-1 text-[9px] font-semibold leading-3 text-gold">AI</span>
+              class="rounded px-1 text-[9px] leading-3"
+              :class="isAi
+                ? 'bg-gold/15 font-semibold text-gold'
+                : 'border border-line/80 bg-surface-field/60 font-medium text-ink-faint'">{{ badgeLabel }}</span>
+          <button
+              type="button"
+              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 hover:bg-gold/10 hover:text-gold group-hover:opacity-100"
+              :title="t('island.to_todo')"
+              @click.stop="emit('dispatch', 'todo')">
+            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="8" y="2" width="8" height="4" rx="1" />
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              <path d="m9 14 2 2 4-4" />
+            </svg>
+          </button>
+          <button
+              type="button"
+              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 hover:bg-gold/10 hover:text-gold group-hover:opacity-100"
+              :title="t('island.to_note')"
+              @click.stop="emit('dispatch', 'note')">
+            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h10.5L20 15.5V5z" />
+              <path d="M15.5 20v-4.5H20" />
+            </svg>
+          </button>
           <button
               type="button"
               class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 hover:bg-gold/10 hover:text-gold group-hover:opacity-100"
@@ -94,11 +143,32 @@ function onPointerMove(e: PointerEvent): void {
         </div>
       </div>
       <p class="min-h-0 flex-1 overflow-hidden px-2.5 pb-2 pt-1 text-[11px] leading-relaxed break-words whitespace-pre-wrap text-ink">{{ segment.text }}</p>
+      <!-- AI 总结必须附带总结标准：依据 / 维度 / 规范三要素，与正文同卡常驻可查 -->
+      <p
+          v-if="aiKind === 'summary'"
+          class="shrink-0 border-t border-line/60 px-2.5 py-1 text-[9px] leading-[1.35] text-ink-faint"
+          :title="t('bubble.summary_standard')">{{ t('bubble.summary_standard') }}</p>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* 内容类型底色：全部由主题 token 经 color-mix 动态派生，无硬编码色值。
+   blend 进 --c-surface 保证在浅色 / 深色 / 自定义主题下都与卡片面协调，
+   仅以「微弱的色相偏移」区分原文 / 关键词 / 要点 / 总结四类模块。 */
+.ring-bg-original {
+  background: rgb(var(--c-surface) / 0.95);
+}
+.ring-bg-keyword {
+  background: color-mix(in srgb, rgb(var(--c-accent)) 32%, rgb(var(--c-surface)) 68%);
+}
+.ring-bg-bullet {
+  background: color-mix(in srgb, rgb(var(--c-success)) 20%, rgb(var(--c-surface)) 80%);
+}
+.ring-bg-summary {
+  background: color-mix(in srgb, rgb(var(--c-gold)) 16%, rgb(var(--c-surface)) 84%);
+}
+
 .ring-bubble-pre { opacity: 0; }
 .ring-bubble-in {
   animation: ring-bubble-in 0.38s cubic-bezier(0.34, 1.4, 0.4, 1) both;
