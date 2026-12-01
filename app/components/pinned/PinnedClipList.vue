@@ -9,6 +9,8 @@ import { useI18n } from '~/composables/useI18n';
 import { notifyIsland, type IslandKind } from '~/composables/useCopyIsland';
 import { useLongPressReorder } from '~/composables/useLongPressReorder';
 import DeleteConfirm from '~/components/common/DeleteConfirm.vue';
+import PinnedGroupBar from '~/components/pinned/PinnedGroupBar.vue';
+import { initPinnedGroups, registerPinnedGroupRefresh } from '~/src/commands/local/pinnedGroups';
 
 const { t } = useI18n();
 const formatDateLocalized = useFormatDate();
@@ -16,7 +18,7 @@ const formatDateLocalized = useFormatDate();
 /** 常用剪贴管理页：不限量存储、可单条删除（确认框防误删），瀑布流卡片，右滑置顶，时间倒序（置顶优先）。
  *  仅前 10 条支持 Ctrl+1~0 快捷粘贴（对应卡片角标序号）。
  *  流式加载：首屏只加载第一页，滚动到底部自动加载下一页（pinned 无轮询，仅在操作后刷新已加载范围）。 */
-const { items: clips, loading, hasMore, sentinel, refreshLoaded } = useInfiniteList<PinnedClip>({
+const { items: clips, loading, hasMore, sentinel, refreshLoaded, reload } = useInfiniteList<PinnedClip>({
   fetchPage: (offset, limit) => clipboardService.fetchPinnedClips({ offset, limit }),
   pageSize: 40,
   onError: () => { errorMsg.value = t('clip.pinned_load_failed'); },
@@ -337,12 +339,27 @@ async function onKeydown(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
-  load();
+/** 分组切换：选中态回到首项，列表清空重查第一页（分组数据互不干扰） */
+let unregisterGroupRefresh: (() => void) | null = null;
+
+onMounted(async () => {
+  // 先恢复当前分组（决定列表查询范围），再加载首屏
+  await initPinnedGroups();
+  unregisterGroupRefresh = registerPinnedGroupRefresh(async () => {
+    selectedIndex.value = 0;
+    // reload 在加载互斥时返回 false：短暂等待后重试，确保切组后列表一定按新分组重查
+    for (let i = 0; i < 10; i++) {
+      if (await reload()) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  });
+  await load();
   window.addEventListener('keydown', onKeydown, true);
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown, true);
+  unregisterGroupRefresh?.();
+  unregisterGroupRefresh = null;
   flipAnims.forEach(a => a.cancel());
   flipAnims.clear();
 });
@@ -352,6 +369,9 @@ onUnmounted(() => {
   <!-- 边距与宽度由外壳统一提供（main px-4 + max-w-6xl），各模块保持一致 -->
   <div id="pinned-clip-root">
     <div class="rounded-2xl p-4">
+      <!-- 分组栏：与卡片同宽对齐，展示全部分组与当前组，点击切组（列表重置重查），齿轮进入分组管理 -->
+      <PinnedGroupBar />
+
       <p v-if="errorMsg" class="mb-2 text-sm text-danger">{{ errorMsg }}</p>
       <p v-if="loading && clips.length === 0" class="mb-2 text-sm text-ink-faint">{{ t('common.loading') }}</p>
       <!-- 空状态：与待办/便签页同款「大图标 + 主文案 + 次级引导」居中样式（图钉图标与常用剪贴语义一致） -->

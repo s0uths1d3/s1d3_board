@@ -297,6 +297,10 @@ async function confirmClearDatabase() {
     try {
       const { fetchData } = await import('~/src/commands/local/clipboardStore');
       await fetchData();
+      // 常用剪贴分组随备份包恢复：同步分组并刷新已挂载的常用剪贴列表
+      const pinnedGroups = await import('~/src/commands/local/pinnedGroups');
+      await pinnedGroups.syncPinnedGroupsAfterImport();
+      await pinnedGroups.refreshPinnedList();
     } catch (_) { /* 列表未挂载时忽略 */ }
     // 开启 3 分钟撤回窗口：倒计时归零后自动丢弃备份
     undoRemaining.value = 180;
@@ -375,6 +379,10 @@ async function importDataConfirmed() {
     try {
       const { fetchData } = await import('~/src/commands/local/clipboardStore');
       await fetchData();
+      // 常用剪贴分组随备份包恢复：同步分组并刷新已挂载的常用剪贴列表
+      const pinnedGroups = await import('~/src/commands/local/pinnedGroups');
+      await pinnedGroups.syncPinnedGroupsAfterImport();
+      await pinnedGroups.refreshPinnedList();
     } catch (_) { /* 列表未挂载时忽略 */ }
     showHint(t('setting.general.import_data_done'));
   } catch (e) {
@@ -442,6 +450,10 @@ async function restoreAutoBackup(name: string) {
     try {
       const { fetchData } = await import('~/src/commands/local/clipboardStore');
       await fetchData();
+      // 常用剪贴分组随备份包恢复：同步分组并刷新已挂载的常用剪贴列表
+      const pinnedGroups = await import('~/src/commands/local/pinnedGroups');
+      await pinnedGroups.syncPinnedGroupsAfterImport();
+      await pinnedGroups.refreshPinnedList();
     } catch (_) { /* 列表未挂载时忽略 */ }
     showHint(t('setting.general.import_data_done'));
   } catch (e) {
