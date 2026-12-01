@@ -76,7 +76,54 @@ pub struct SnipRegion {
     pub height: i32,
 }
 
+/// 长截图实时预览缩略图：按宽度等比缩小后回传 data URL。
+/// 长图逐帧捕获时前端只显示小尺寸 minimap，回传全分辨率原图会带来数 MB 的 IPC 负担，
+/// 直接拖慢滚动捕获节奏；这里在 Rust 侧解码+缩放一次，前端拿到轻量预览。
+#[tauri::command]
+pub fn snip_read_preview(
+    app: AppHandle,
+    file_ref: String,
+    max_w: Option<u32>,
+) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        use base64::Engine;
+        let bytes = crate::clipboard::image_store::read_png_bytes(&app, &file_ref)?;
+        let img = image::load_from_memory(&bytes).ok()?.to_rgba8();
+        if img.width() == 0 || img.height() == 0 {
+            return None;
+        }
+        let target_w = max_w.unwrap_or(240).clamp(40, 800).min(img.width());
+        let target_h = ((img.height() as u64 * target_w as u64) / img.width() as u64).max(1) as u32;
+        let resized = if target_w == img.width() {
+            img
+        } else {
+            image::imageops::resize(
+                &img,
+                target_w,
+                target_h,
+                image::imageops::FilterType::Triangle,
+            )
+        };
+        let png = crate::clipboard::image_store::encode_rgba_png(
+            resized.width(),
+            resized.height(),
+            resized.as_raw(),
+        )?;
+        Some(format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&png)
+        ))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, file_ref, max_w);
+        None
+    }
+}
+
 /// 长截图拼接结果：file_ref = 合成图引用；data_url = 合成图 data URL（预览用）；
+
 /// overlap = 最后一次拼接采用的重叠行数（0 = 未检测到重叠，直接首尾相接）
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -519,77 +566,106 @@ unsafe fn get_window_rect_fallback(
     GetWindowRect(hwnd, r)
 }
 
+/// 定位屏幕点下的顶层窗口，排除截图覆盖窗自身（透明置顶会永远命中自己）。
+/// `WindowFromPoint` 命中自身时沿 Z 序向下找第一个可见且包含该点的顶层窗口
+/// （跳过 UWP 幽灵窗口 DWMWA_CLOAKED）。
+#[cfg(target_os = "windows")]
+fn window_under_point(
+    app: &tauri::AppHandle,
+    x: i32,
+    y: i32,
+) -> Option<windows_sys::Win32::Foundation::HWND> {
+    use tauri::Manager;
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetWindow, IsWindowVisible, WindowFromPoint, GA_ROOT, GW_HWNDNEXT,
+    };
+    unsafe {
+        let exclude_hwnd: Option<windows_sys::Win32::Foundation::HWND> = app
+            .get_webview_window("snip-overlay")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as windows_sys::Win32::Foundation::HWND);
+        let pt = POINT { x, y };
+        let hit = WindowFromPoint(pt);
+        if hit.is_null() {
+            return None;
+        }
+        let mut root = GetAncestor(hit, GA_ROOT);
+        if root.is_null() {
+            return None;
+        }
+        if Some(root) == exclude_hwnd {
+            let mut candidate: Option<windows_sys::Win32::Foundation::HWND> = None;
+            let mut h = GetWindow(root, GW_HWNDNEXT);
+            while !h.is_null() {
+                if IsWindowVisible(h) != 0 {
+                    let mut cloaked: u32 = 0;
+                    let hr = DwmGetWindowAttribute(
+                        h,
+                        DWMWA_CLOAKED as u32,
+                        &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+                        4,
+                    );
+                    let is_cloaked = hr == 0 && cloaked != 0;
+                    if !is_cloaked {
+                        if let Some(r) = window_visible_rect(h) {
+                            if pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom {
+                                candidate = Some(h);
+                                break;
+                            }
+                        }
+                    }
+                }
+                h = GetWindow(h, GW_HWNDNEXT);
+            }
+            root = candidate?;
+        }
+        if IsWindowVisible(root) == 0 {
+            return None;
+        }
+        Some(root)
+    }
+}
+
 /// 光标/给定点处的根窗口矩形（物理像素，屏幕全局坐标）。用于覆盖窗「窗口吸附」高亮。
-///
-/// 截图覆盖窗自身（label `snip-overlay`）由 AppHandle 解析后排除——WindowFromPoint
-/// 命中的最顶层窗口就是覆盖窗自己（透明但可命中、置顶），直接返回会永远得到整屏
-/// 矩形。命中自身时沿 Z 序向下找第一个包含该点的可见顶层窗口（Snipaste 同款做法），
-/// 并跳过 UWP 幽灵窗口（DWMWA_CLOAKED）。
 #[tauri::command]
 pub fn snip_windows_at_point(app: tauri::AppHandle, x: i32, y: i32) -> Option<SnipWindowRect> {
     #[cfg(target_os = "windows")]
     {
-        use tauri::Manager;
-        use windows_sys::Win32::Foundation::POINT;
-        use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetAncestor, GetWindow, IsWindowVisible, WindowFromPoint, GA_ROOT, GW_HWNDNEXT,
-        };
-        unsafe {
-            // 排除窗口：覆盖窗自身（AppHandle 解析 → HWND）。tauri 的 HWND 为
-            // windows crate 指针新类型，`.0` 取裸指针后与 windows-sys 的 HWND 同形
-            let exclude_hwnd: Option<windows_sys::Win32::Foundation::HWND> = app
-                .get_webview_window("snip-overlay")
-                .and_then(|w| w.hwnd().ok())
-                .map(|h| h.0 as windows_sys::Win32::Foundation::HWND);
-            let pt = POINT { x, y };
-            let hit = WindowFromPoint(pt);
-            if hit.is_null() {
-                return None;
-            }
-            let mut root = GetAncestor(hit, GA_ROOT);
-            if root.is_null() {
-                return None;
-            }
-            // 命中自身（或指定的排除窗口）：走 Z 序向下找可见且含点的窗口
-            if Some(root) == exclude_hwnd {
-                let mut candidate: Option<windows_sys::Win32::Foundation::HWND> = None;
-                let mut h = GetWindow(root, GW_HWNDNEXT);
-                while !h.is_null() {
-                    if IsWindowVisible(h) != 0 {
-                        // 跳过 UWP 幽灵窗口（ApplicationFrameWindow 的挂起壳）
-                        let mut cloaked: u32 = 0;
-                        let hr = DwmGetWindowAttribute(
-                            h,
-                            DWMWA_CLOAKED as u32,
-                            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
-                            4,
-                        );
-                        let is_cloaked = hr == 0 && cloaked != 0;
-                        if !is_cloaked {
-                            if let Some(r) = window_visible_rect(h) {
-                                if pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom {
-                                    candidate = Some(h);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    h = GetWindow(h, GW_HWNDNEXT);
-                }
-                root = candidate?;
-            }
-            if IsWindowVisible(root) == 0 {
-                return None;
-            }
-            let r = window_visible_rect(root)?;
-            Some(SnipWindowRect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top })
-        }
+        let root = window_under_point(&app, x, y)?;
+        let r = window_visible_rect(root)?;
+        Some(SnipWindowRect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top })
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (app, x, y);
         None
+    }
+}
+
+/// 向指定屏幕物理点下的窗口投递滚轮消息（长截图自动整页滚动）。
+/// delta 为滚轮增量（WHEEL_DELTA=120，负数向下）；直接 PostMessage 到目标窗口，
+/// 不抢占焦点、不移动用户光标，覆盖窗鼠标穿透时也能驱动底层页面滚动。
+#[tauri::command]
+pub fn snip_scroll_at(app: tauri::AppHandle, x: i32, y: i32, delta: i32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_MOUSEWHEEL};
+        let Some(hwnd) = window_under_point(&app, x, y) else {
+            return false;
+        };
+        unsafe {
+            // WM_MOUSEWHEEL：HIWORD(wParam)=有符号滚轮增量；lParam=屏幕物理坐标
+            let wparam = ((delta as u32) << 16) as usize;
+            let lparam = ((((y as u32) & 0xFFFF) << 16) | ((x as u32) & 0xFFFF)) as isize;
+            PostMessageW(hwnd, WM_MOUSEWHEEL, wparam, lparam) != 0
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, x, y, delta);
+        false
     }
 }
 
@@ -648,6 +724,7 @@ pub async fn snip_capture_region(
     w: i32,
     h: i32,
     include_cursor: Option<bool>,
+    preview: Option<bool>,
 ) -> Option<SnipRegion> {
     #[cfg(target_os = "windows")]
     {
@@ -661,11 +738,17 @@ pub async fn snip_capture_region(
         // 内容寻址落盘：同画面复用同一引用（长截图循环据此判定「未滚动」）
         let file_ref = crate::clipboard::image_store::images_dir(&app)
             .and_then(|dir| crate::clipboard::image_store::save_png_bytes_to_dir(&dir, &bytes));
-        Some(SnipRegion {
-            data_url: format!(
+        // preview=false：长截图轮询只要引用（data URL 的 base64 体积大，逐拍回传会拖慢 IPC）
+        let data_url = if preview.unwrap_or(true) {
+            format!(
                 "data:image/png;base64,{}",
                 base64::engine::general_purpose::STANDARD.encode(&bytes)
-            ),
+            )
+        } else {
+            String::new()
+        };
+        Some(SnipRegion {
+            data_url,
             file_ref,
             width: rw as i32,
             height: rh as i32,
@@ -673,7 +756,7 @@ pub async fn snip_capture_region(
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, x, y, w, h, include_cursor);
+        let _ = (app, x, y, w, h, include_cursor, preview);
         None
     }
 }
@@ -799,34 +882,197 @@ pub fn stitch_vertical(
     Some((tw, nh, out))
 }
 
+// ---------- 固定定位元素（吸顶导航 / 吸底工具条）识别 ----------
+
+/// 固定带判定：最少连续行数（低于此高度视为普通内容）
+const FIXED_MIN_ROWS: u32 = 12;
+/// 固定带逐行灰度签名允许的平均差（抗抗锯齿/轻微透明变化）
+const FIXED_ROW_DIFF: f32 = 6.0;
+
+fn row_sig_distance(a: &[u8], b: &[u8]) -> f32 {
+    let n = a.len().min(b.len());
+    if n == 0 {
+        return 255.0;
+    }
+    let mut sum = 0u64;
+    for i in 0..n {
+        sum += (a[i] as i32 - b[i] as i32).unsigned_abs() as u64;
+    }
+    sum as f32 / n as f32
+}
+
+/// 行签名是否有辨识度：纯色/空白行的签名几乎无变化，不能据此认定「固定元素」
+/// （否则页面顶部的大片背景会被误判为吸顶栏而被裁掉）。
+fn sig_informative(sig: &[u8]) -> bool {
+    if sig.is_empty() {
+        return false;
+    }
+    let (mut lo, mut hi) = (255u8, 0u8);
+    for &v in sig {
+        lo = lo.min(v);
+        hi = hi.max(v);
+    }
+    hi.saturating_sub(lo) >= 6
+}
+
+/// 检测两帧顶部的固定带高度（吸顶导航）：逐行比较同 y 处签名，
+/// 连续相同的行即为固定元素；要求带内至少一半行具备辨识度，避免误裁空白背景。
+pub fn detect_fixed_top(prev: &[u8], cur: &[u8], w: u32, h: u32) -> u32 {
+    if w == 0 || h == 0 || prev.len() < (w as usize * h as usize * 4) || cur.len() < (w as usize * h as usize * 4) {
+        return 0;
+    }
+    let max_band = (h / 3).min(400);
+    let mut rows = 0u32;
+    let mut informative = 0u32;
+    for y in 0..max_band {
+        let a = row_signature(prev, w, y);
+        let b = row_signature(cur, w, y);
+        if row_sig_distance(&a, &b) > FIXED_ROW_DIFF {
+            break;
+        }
+        if sig_informative(&a) {
+            informative += 1;
+        }
+        rows += 1;
+    }
+    if rows >= FIXED_MIN_ROWS && informative * 2 >= rows {
+        rows
+    } else {
+        0
+    }
+}
+
+/// 检测两帧底部的固定带高度（吸底工具条/横幅），语义同 `detect_fixed_top`。
+pub fn detect_fixed_bottom(prev: &[u8], cur: &[u8], w: u32, h: u32) -> u32 {
+    if w == 0 || h == 0 || prev.len() < (w as usize * h as usize * 4) || cur.len() < (w as usize * h as usize * 4) {
+        return 0;
+    }
+    let max_band = (h / 3).min(400);
+    let mut rows = 0u32;
+    let mut informative = 0u32;
+    for i in 0..max_band {
+        let y = h - 1 - i;
+        let a = row_signature(prev, w, y);
+        let b = row_signature(cur, w, y);
+        if row_sig_distance(&a, &b) > FIXED_ROW_DIFF {
+            break;
+        }
+        if sig_informative(&a) {
+            informative += 1;
+        }
+        rows += 1;
+    }
+    if rows >= FIXED_MIN_ROWS && informative * 2 >= rows {
+        rows
+    } else {
+        0
+    }
+}
+
+/// 裁剪若干行：保留 [top, h-bottom) 区间，返回新缓冲区。
+fn crop_rows(raw: &[u8], w: u32, h: u32, top: u32, bottom: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let end = h.checked_sub(bottom)?;
+    if top >= end || w == 0 {
+        return None;
+    }
+    let stride = (w * 4) as usize;
+    let start = top as usize * stride;
+    let stop = end as usize * stride;
+    if stop > raw.len() || start >= stop {
+        return None;
+    }
+    Some((w, end - top, raw[start..stop].to_vec()))
+}
+
 /// 多帧竖向拼接（纯函数，单元测试覆盖）：
 /// 按顺序检测相邻重叠并累积；无重叠帧（未滚动 / 滚动过头）跳过而不是整帧追加，
 /// 否则会拼出重复或断裂内容。宽度不一致直接报错。
+///
+/// 固定定位元素处理（与 Win 截图工具一致的长截图形为）：
+/// - 相邻帧顶部/底部连续相同的行判定为吸顶/吸底固定元素；
+/// - 吸顶带从后续帧中裁掉（首帧天然保留一次），避免每屏重复出现导航栏；
+/// - 吸底带从每帧裁掉，最后统一追加一次，避免页脚在每个拼接段重复；
+/// - 无固定带时行为与基础竖向拼接完全一致（既有测试不受影响）。
 pub fn stitch_frames(frames: &[(u32, u32, Vec<u8>)]) -> Result<(u32, u32, Vec<u8>, i32), String> {
     if frames.is_empty() {
         return Err("没有可拼接的截图".to_string());
     }
-    let mut acc: Option<(u32, u32, Vec<u8>)> = None;
-    let mut last_overlap = 0i32;
-    for (w, h, raw) in frames {
-        let Some((aw, ah, araw)) = acc.take() else {
-            acc = Some((*w, *h, raw.clone()));
-            continue;
-        };
-        if *w != aw {
+    let (w0, h0, _) = &frames[0];
+    if *w0 == 0 || *h0 == 0 {
+        return Err("截图尺寸无效".to_string());
+    }
+    for (w, _, _) in frames.iter() {
+        if w != w0 {
             return Err("各帧宽度不一致，无法拼接".to_string());
         }
-        let Some(ov) = find_vertical_overlap(&araw, aw, ah, raw, *w, *h) else {
-            // 跳过该帧但保留已拼内容（不能丢 acc）
-            acc = Some((aw, ah, araw));
+    }
+    // 第一遍：跨相邻帧扫描固定定位带（同一组截图区域尺寸恒定）。
+    // 取各对检测的最大值：吸顶/吸底栏在所有帧中都应保持同一高度。
+    let (mut fixed_top, mut fixed_bottom) = (0u32, 0u32);
+    for i in 1..frames.len() {
+        let (w, h, cur) = &frames[i];
+        let (_, ph, prev) = &frames[i - 1];
+        if w != w0 || h != h0 || ph != h0 {
+            continue;
+        }
+        fixed_top = fixed_top.max(detect_fixed_top(prev, cur, *w0, *h0));
+        fixed_bottom = fixed_bottom.max(detect_fixed_bottom(prev, cur, *w0, *h0));
+    }
+    // 固定带合计超过半帧：滚动空间不足，判为误检，退回普通拼接
+    if fixed_top + fixed_bottom >= *h0 / 2 {
+        fixed_top = 0;
+        fixed_bottom = 0;
+    }
+
+    let mut acc: Option<(u32, u32, Vec<u8>)> = None;
+    let mut last_overlap = 0i32;
+    for (idx, (w, h, raw)) in frames.iter().enumerate() {
+        // 首帧保留吸顶栏（长图顶部只需一份）；后续帧裁掉吸顶栏再参与重叠对齐
+        let top_skip = if idx == 0 { 0 } else { fixed_top };
+        // 吸底栏每帧都裁掉，最后统一追加一次
+        let bottom_skip = fixed_bottom;
+        let current = if top_skip > 0 || bottom_skip > 0 {
+            crop_rows(raw, *w, *h, top_skip, bottom_skip)
+        } else {
+            Some((*w, *h, raw.clone()))
+        };
+        let Some((cw, ch, craw)) = current else {
             continue;
         };
-        let (nw, nh, nraw) =
-            stitch_vertical(&araw, aw, ah, raw, *w, *h, ov).ok_or("拼接失败")?;
-        last_overlap = ov as i32;
-        acc = Some((nw, nh, nraw));
+        match acc.take() {
+            None => acc = Some((cw, ch, craw)),
+            Some((aw, ah, araw)) => {
+                if cw != aw {
+                    return Err("各帧宽度不一致，无法拼接".to_string());
+                }
+                if let Some(ov) = find_vertical_overlap(&araw, aw, ah, &craw, cw, ch) {
+                    if let Some((nw, nh, nraw)) = stitch_vertical(&araw, aw, ah, &craw, cw, ch, ov) {
+                        last_overlap = ov as i32;
+                        acc = Some((nw, nh, nraw));
+                        continue;
+                    }
+                }
+                // 未滚动/滚动过头/拼接失败：跳过该帧但保留已拼内容
+                acc = Some((aw, ah, araw));
+            }
+        }
     }
-    let (w, h, raw) = acc.ok_or("没有可拼接的截图".to_string())?;
+    let (w, mut h, mut raw) = acc.ok_or("没有可拼接的截图".to_string())?;
+    // 吸底固定元素：全图只保留一次，追加在末尾（固定页脚在长图中的自然位置）
+    if fixed_bottom > 0 {
+        if let Some((lw, lh, last_raw)) = frames.last() {
+            if *lw == w && *lh == *h0 {
+                if let Some((fw, fh, fraw)) =
+                    crop_rows(last_raw, w, *lh, lh.saturating_sub(fixed_bottom), 0)
+                {
+                    if fw == w && fh > 0 {
+                        raw.extend_from_slice(&fraw);
+                        h += fh;
+                    }
+                }
+            }
+        }
+    }
     Ok((w, h, raw, last_overlap))
 }
 

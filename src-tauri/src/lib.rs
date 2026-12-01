@@ -138,6 +138,8 @@ pub fn run() {
             snip::capture::snip_windows_at_point,
             snip::capture::snip_export_file,
             snip::capture::snip_capture_region,
+            snip::capture::snip_scroll_at,
+            snip::capture::snip_read_preview,
             snip::capture::snip_stitch_vertical,
             snip::capture::snip_upload_image,
             snip::ocr::snip_ocr_region,

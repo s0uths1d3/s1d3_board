@@ -4,7 +4,9 @@
 #![cfg(target_os = "windows")]
 
 use app_lib::capture::build_dib_bgra_bottomup;
-use app_lib::capture::{find_vertical_overlap, stitch_frames, stitch_vertical};
+use app_lib::capture::{
+    detect_fixed_bottom, detect_fixed_top, find_vertical_overlap, stitch_frames, stitch_vertical,
+};
 use app_lib::thumb::parse_dib;
 
 #[test]
@@ -212,4 +214,92 @@ fn frames_reject_width_mismatch() {
 #[test]
 fn frames_reject_empty() {
     assert!(stitch_frames(&[]).is_err());
+}
+
+// ===================== 长截图：固定定位元素（吸顶导航 / 吸底工具条） =====================
+
+/// 固定元素行：横向有明暗变化（具备辨识度），与滚动内容区分
+fn fixed_row_color(x: u32, y: u32) -> [u8; 4] {
+    let v = (((x * 13 + y * 7) % 180) + 40) as u8;
+    [v, v.wrapping_add(30), v.wrapping_add(60), 255]
+}
+
+/// 构造带吸顶/吸底固定带的帧：top/bottom 行固定，中间为滚动内容
+fn frame_with_bands(w: u32, h: u32, top: u32, bottom: u32, start: u32) -> Vec<u8> {
+    let mut buf = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let c = if y < top {
+                fixed_row_color(x, y)
+            } else if y >= h - bottom {
+                fixed_row_color(x, 1000 + (y - (h - bottom)))
+            } else {
+                doc_row_color(start + (y - top))
+            };
+            let i = ((y * w + x) * 4) as usize;
+            buf[i..i + 4].copy_from_slice(&c);
+        }
+    }
+    buf
+}
+
+#[test]
+fn fixed_top_band_detected() {
+    let (w, h) = (120u32, 60u32);
+    let a = frame_with_bands(w, h, 16, 0, 0);
+    let b = frame_with_bands(w, h, 16, 0, 10);
+    assert_eq!(detect_fixed_top(&a, &b, w, h), 16);
+    assert_eq!(detect_fixed_bottom(&a, &b, w, h), 0);
+}
+
+#[test]
+fn fixed_bottom_band_detected() {
+    let (w, h) = (120u32, 60u32);
+    let a = frame_with_bands(w, h, 0, 12, 0);
+    let b = frame_with_bands(w, h, 0, 12, 10);
+    assert_eq!(detect_fixed_bottom(&a, &b, w, h), 12);
+    assert_eq!(detect_fixed_top(&a, &b, w, h), 0);
+}
+
+#[test]
+fn frames_remove_fixed_header_duplication() {
+    // 三帧：吸顶 16 行 + 内容下滚 10 行；内容并集 64 行 → 总高 16 + 64 = 80
+    let (w, h) = (120u32, 60u32);
+    let frames = vec![
+        (w, h, frame_with_bands(w, h, 16, 0, 0)),
+        (w, h, frame_with_bands(w, h, 16, 0, 10)),
+        (w, h, frame_with_bands(w, h, 16, 0, 20)),
+    ];
+    let (nw, nh, out, _) = stitch_frames(&frames).expect("带吸顶栏应可拼接");
+    assert_eq!(nw, w);
+    assert_eq!(nh, 80, "吸顶导航只应保留一次，不得每屏重复");
+    assert_eq!(out.len(), (nw * nh * 4) as usize);
+}
+
+#[test]
+fn frames_append_fixed_footer_once() {
+    // 三帧：吸底 12 行 + 内容下滚 12 行；内容并集 72 行 → 总高 72 + 12 = 84
+    let (w, h) = (120u32, 60u32);
+    let frames = vec![
+        (w, h, frame_with_bands(w, h, 0, 12, 0)),
+        (w, h, frame_with_bands(w, h, 0, 12, 12)),
+        (w, h, frame_with_bands(w, h, 0, 12, 24)),
+    ];
+    let (nw, nh, out, _) = stitch_frames(&frames).expect("带吸底栏应可拼接");
+    assert_eq!(nw, w);
+    assert_eq!(nh, 84, "吸底工具条只应在长图末尾出现一次");
+    assert_eq!(out.len(), (nw * nh * 4) as usize);
+}
+
+#[test]
+fn frames_without_fixed_bands_unchanged() {
+    // 无固定元素时与基础拼接完全一致（回归保护）
+    let (w, h) = (100u32, 40u32);
+    let frames = vec![
+        (w, h, doc_slice(w, h, 0, 0)),
+        (w, h, doc_slice(w, h, 10, 4)),
+        (w, h, doc_slice(w, h, 20, 9)),
+    ];
+    let (_, nh, _, ov) = stitch_frames(&frames).expect("普通滚动帧应可拼接");
+    assert_eq!((nh, ov), (60, 30));
 }
