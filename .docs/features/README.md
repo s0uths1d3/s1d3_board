@@ -8,7 +8,6 @@
 | 模块 | 文档 | 一句话定位 | 深读文档 |
 |---|---|---|---|
 | 📋 剪贴板 | [clipboard.md](./clipboard.md) | 自动记录文本 / 图片 / 富文本 / 文件，可搜索、收藏、序列粘贴 | [clipboard-features.md](../clipboard-features.md) |
-| ✂️ 截图 | [screenshot.md](./screenshot.md) | 全局快捷键区域截图 + 标注 + 贴图，与剪贴板历史深度融合（2026-10 实现） | [screenshot-spec.md](../screenshot-spec.md) |
 | 📌 常用剪贴板 | [pinned.md](./pinned.md) | 高频内容置顶固定，`Ctrl+1~0` 全局直达粘贴 | — |
 | ✅ 待办 | [todo.md](./todo.md) | 优先级 / 分类 / 截止日期 / 智能+自定义重复提醒 / NLP 录入 | [todo-features.md](../todo-features.md) |
 | 🗒️ 便签 | [note.md](./note.md) | 多色瀑布流便签，清单勾选、AI 整理、桌面钉选 | [note-features.md](../note-features.md) |
@@ -57,7 +56,6 @@
 | `Ctrl+B` | 窗口内 | 唤出智能剪贴板气泡 | `bubble_toggle` |
 | `Ctrl+T` | 窗口内 | 切换窗口置顶 | `toggle_always_on_top` |
 | `Ctrl+←` / `Ctrl+→` | 窗口内 | 上一个 / 下一个标签页 | `switch_prev_tab` / `switch_next_tab` |
-| `Ctrl+Alt+A` | 全局 | 区域截图（标注 / 贴图 / 保存） | `screenshot` |
 | （未绑定） | — | 循环切换配色主题 | `cycle_color_scheme` |
 
 全部快捷键可在设置页录制修改（含冲突检测与注册失败回滚）；`Ctrl+←/→` 改键必须含修饰键。
