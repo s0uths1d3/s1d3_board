@@ -172,6 +172,10 @@ let annoDragging = false;
 const moveState = reactive({ active: false, id: 0, lastX: 0, lastY: 0, moved: false });
 /** 长截图中止标记（Esc 或会话取消时置位，抓帧循环尽快退出） */
 let longAbort = false;
+/** 预选态标记：fullscreen/window/last 入口下发的选区，未经用户显式调整/确认不得出图（P0-问题1） */
+const preselected = ref(false);
+/** 会话启动后的按键吸收窗口：屏蔽热键残留/自动重复的 keydown 与 dblclick 误确认（P0-问题1） */
+let ignoreInputUntil = 0;
 /** 对象级编辑：当前选中标注 id（move 工具下可缩放/删除/复制） */
 const annoSelectedId = ref(0);
 /** 标注缩放手柄拖拽状态 */
@@ -337,13 +341,18 @@ async function startSession(p: {
     return;
   }
   bgDataUrl.value = p.dataUrl;
-  // 多入口预选（全屏 / 窗口 / 上次区域）：直接进入 selected 态，用户可微调或确认
+  // 多入口预选（全屏 / 窗口 / 上次区域）：直接进入 selected 态供用户微调，
+  // 但标记 preselected——确认动作必须二次显式触发，防止预选自动出图（P0-问题1）
   if (p.preselect && p.preselect.w >= 2 && p.preselect.h >= 2) {
     selection.value = { ...p.preselect };
     mode.value = 'selected';
+    preselected.value = true;
   } else {
+    preselected.value = false;
     mode.value = 'idle';
   }
+  // 按键吸收窗口：屏蔽会话启动瞬间残留的热键 keydown / 自动重复事件误确认
+  ignoreInputUntil = Date.now() + 150;
   redrawAnnos(); // 清空上一轮标注层（画布尺寸随视口重置）
 }
 
@@ -586,6 +595,7 @@ async function onPointerUp(e: PointerEvent) {
   if (mode.value === 'drawing') {
     if (selection.value && isValidSelection(selection.value)) {
       mode.value = 'selected';
+      preselected.value = false; // 用户亲手框选 = 已显式表达意图，Enter 可直接确认
     } else {
       // 误触（小于最小选区）：回到 idle，选区清空
       selection.value = null;
@@ -595,13 +605,20 @@ async function onPointerUp(e: PointerEvent) {
     const ok = selection.value ? isValidSelection(selection.value) : false;
     mode.value = ok ? 'selected' : 'idle';
     if (!ok) selection.value = null;
+    else preselected.value = false; // 手柄缩放/整体移动 = 用户显式调整，解除预选
   } else if (wasPress && mode.value === 'idle' && !pressMoved) {
-    // 原地单击（无位移）分流：悬停窗口 → 选中整窗；无窗口 → 复制色值
-    if (hoveredWindow.value) {
-      selection.value = { ...hoveredWindow.value };
+    // 原地单击（无位移）分流：悬停窗口 → 选中整窗；无窗口 → 复制色值。
+    // 整屏/近整屏窗口不响应单击选中：避免进入截图后一次无位移点击就把整屏
+    // 当成选区（用户需要的是自己拖拽选择区域，整屏截图请用专用全屏入口）。
+    const hovered = hoveredWindow.value;
+    const coversWholeView = !!hovered
+      && hovered.w >= viewW.value * 0.98
+      && hovered.h >= viewH.value * 0.98;
+    if (hovered && !coversWholeView) {
+      selection.value = { ...hovered };
       hoveredWindow.value = null;
       mode.value = 'selected';
-    } else if (magnifier.hex) {
+    } else if (!coversWholeView && magnifier.hex) {
       suppressIslandCopy();
       try {
         await writeText(magnifier.hex);
@@ -723,6 +740,10 @@ function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') longAbort = true;
     return;
   }
+  // 按键吸收窗口：会话刚启动的 150ms 内丢弃一切按键（热键残留/系统自动重复误确认，P0-问题1）
+  if (Date.now() < ignoreInputUntil) return;
+  // 键盘自动重复（按住不放产生的连发 keydown）：一律忽略，防 Enter 连发出图
+  if (e.repeat) return;
   // OCR 结果确认框：Esc 取消、Ctrl/Cmd+Enter 确认复制；其余按键交给文本框
   if (ocrResult.visible) {
     if (e.key === 'Escape') {
@@ -789,6 +810,12 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (e.key === 'Enter' && mode.value === 'selected' && !annoTool.value) {
     e.preventDefault();
+    // 预选态的 Enter = 第一次确认：仅解除预选标记（选区保留可微调），不直接出图；
+    // 非预选（用户亲手框选/调整过）的 Enter = 立即确认复制（P0-问题1）
+    if (preselected.value) {
+      preselected.value = false;
+      return;
+    }
     confirmSelection('copy');
     return;
   }
@@ -1166,6 +1193,8 @@ function textAnnoBounds(a: Annotation): Rect | null {
 
 /** 双击：命中已有文字标注 → 原位回到草稿编辑（刚开的空草稿先丢弃） */
 function onDblClick(e: MouseEvent): void {
+  // 按键吸收窗口内丢弃（热键残留的双击事件，P0-问题1）
+  if (Date.now() < ignoreInputUntil) return;
   if (mode.value !== 'selected') return;
   for (let i = annotations.value.length - 1; i >= 0; i--) {
     const a = annotations.value[i]!;
@@ -1189,6 +1218,12 @@ function onDblClick(e: MouseEvent): void {
 function confirmSelection(action: 'copy' | 'save' | 'pin'): void {
   const rect = selection.value;
   if (!rect || !isValidSelection(rect)) return;
+  // 预选态禁止任何确认动作直接出图：必须先由用户调整选区或按一次 Enter 解除（P0-问题1）
+  if (preselected.value) {
+    preselected.value = false;
+    snipNotify({ kind: 'info', text: t('snip.preselect_confirm_hint') });
+    return;
+  }
   const payload = {
     x: Math.round(rect.x * scale.value),
     y: Math.round(rect.y * scale.value),
@@ -1620,57 +1655,210 @@ const longMode = ref(false);
 /** 已抓取的有效帧数（相同画面按内容寻址引用去重） */
 const longFrames = ref(0);
 const longSeconds = ref(0);
+/** 实时预览：已捕获内容的增长式缩略图（minimap，P1-问题2——无预览用户无法确认已捕获范围） */
+const longPreviewCanvas = ref<HTMLCanvasElement | null>(null);
+/** minimap 预览宽度（逻辑 px，高度按选区比例自动算） */
+const LONG_PREVIEW_W = 160;
+/** 预览已拼接的逻辑高度（px，随帧增长，模板据此布局） */
+const longPreviewH = ref(0);
+
+/**
+ * 把新捕获的帧追加渲染到 minimap：
+ * 首帧建立画布（宽度固定、高度按选区比例），后续帧纵向拼接（去重帧不重复画）。
+ * 解码失败静默跳过——预览是辅助能力，不得阻塞捕获主循环。
+ */
+async function appendLongPreview(fileRef: string, first: boolean): Promise<void> {
+  try {
+    // Rust 侧缩放到小尺寸再回传（逐帧全分辨率 data URL 会拖慢滚动捕获）
+    const dataUrl = await invoke<string | null>('snip_read_preview', { fileRef, maxW: 240 });
+    if (!dataUrl) return;
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('decode failed'));
+      img.src = dataUrl;
+    });
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    const canvas = longPreviewCanvas.value;
+    if (!canvas) return;
+    if (first) {
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      longPreviewH.value = Math.round(LONG_PREVIEW_W * (img.naturalHeight / img.naturalWidth));
+    } else {
+      // 后续帧拼接到底部（重叠行由最终 stitch 处理，预览仅作范围示意）
+      const merged = document.createElement('canvas');
+      merged.width = canvas.width;
+      merged.height = canvas.height + img.naturalHeight;
+      const ctx = merged.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(canvas, 0, 0);
+      ctx.drawImage(img, 0, canvas.height);
+      canvas.width = merged.width;
+      canvas.height = merged.height;
+    }
+    longPreviewH.value = Math.round(LONG_PREVIEW_W * (canvas.height / canvas.width));
+  } catch { /* 预览失败不阻塞捕获 */ }
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** 长截图：用户滚动目标窗口，静止约 2 秒自动结束；拼接结果入剪贴板 + 历史 */
-async function runLongCapture(): Promise<void> {
+/** 长截图最大时长（ms）与静止结束判定节拍（P2-问题5：硬限制集中定义，便于调参） */
+const LONG_MAX_MS = 20_000;
+/** 静止结束判定：每 350ms 抓一帧，连续 6 拍静止（≈2.1s）且已拼 ≥2 帧 → 结束 */
+const LONG_IDLE_TICKS = 6;
+const LONG_TICK_MS = 350;
+/** 超时前预警窗口：剩余 ≤3s 时 HUD 变红提示即将截断（P2-问题5） */
+const LONG_WARN_MS = 3_000;
+/** 超时预警是否激活（HUD 据此变色） */
+const longTimeoutWarn = ref(false);
+/** 自动整页模式（自动滚动捕获） */
+const longAuto = ref(false);
+/** 自动整页：最长时长 / 最大帧数（滚动步进由选区高度决定） */
+const LONG_AUTO_MAX_MS = 90_000;
+const LONG_AUTO_MAX_FRAMES = 150;
+/** 自动滚动后等待内容变化的上限（懒加载/重渲染） */
+const LONG_AUTO_CHANGE_POLLS = 16;
+const LONG_AUTO_POLL_MS = 130;
+
+interface LongBase { x: number; y: number; w: number; h: number }
+
+/** 轻量抓帧：只取引用，不回传 data URL（长截图高频轮询，避免大体积 base64 占满 IPC） */
+async function captureLongFrame(base: LongBase): Promise<string | null> {
+  const shot = await invoke<{ fileRef?: string | null } | null>('snip_capture_region', {
+    x: base.x, y: base.y, w: base.w, h: base.h, includeCursor: false, preview: false,
+  }).catch(() => null);
+  return shot?.fileRef ?? null;
+}
+
+/**
+ * 长截图：
+ * - 手动模式（默认）：用户自行滚动目标窗口，静止约 2 秒自动结束；
+ * - 自动模式（整页）：向选区中心所在窗口注入滚轮，逐屏等待内容稳定后抓帧，
+ *   连续 3 次滚动无变化判定到底；固定吸顶/吸底元素由 Rust 拼接阶段剥离。
+ */
+async function runLongCapture(auto = false): Promise<void> {
   const { t } = useI18n();
   const rect = selection.value;
   if (!rect || !isValidSelection(rect) || longMode.value) return;
   longAbort = false;
   longMode.value = true;
+  longAuto.value = auto;
   longFrames.value = 0;
   longSeconds.value = 0;
+  longPreviewH.value = 0;
+  longTimeoutWarn.value = false;
   const win = getCurrentWindow();
-  const base = {
+  const base: LongBase = {
     x: Math.round(monitorOrigin.x + rect.x * scale.value),
     y: Math.round(monitorOrigin.y + rect.y * scale.value),
     w: Math.max(1, Math.round(rect.w * scale.value)),
     h: Math.max(1, Math.round(rect.h * scale.value)),
   };
   const refs: string[] = [];
-  let idle = 0;
-  let running = true;
+  const pushFrame = (ref: string) => {
+    if (refs[refs.length - 1] === ref) return false;
+    const first = refs.length === 0;
+    refs.push(ref);
+    longFrames.value = refs.length;
+    // 实时预览：新帧追加进 minimap（不阻塞捕获循环）
+    void appendLongPreview(ref, first);
+    return true;
+  };
   // 让 Vue 先渲染出「穿透态」（本帧不含冻结画面/遮罩），再开始抓屏
   await nextTick();
   await win.setIgnoreCursorEvents(true).catch(() => {});
-  snipNotify({ kind: 'info', text: t('snip.long_hint') });
+  snipNotify({ kind: 'info', text: auto ? t('snip.long_hint_auto') : t('snip.long_hint') });
   await sleep(180);
   const started = Date.now();
+  /** 自动模式滚动注入失败标记 */
+  let scrollFailed = false;
+  /** 自动模式：连续无变化滚动次数（到底判定） */
+  let idleScrolls = 0;
+  /** 手动模式：连续静止抓帧次数（到静止结束判定） */
+  let idle = 0;
+  /** 每帧可滚动的行数（约半屏，保证相邻帧有足够重叠） */
+  const notches = Math.max(1, Math.min(4, Math.round((rect.h * 0.5) / 100)));
+  const wheelDelta = -120 * notches;
+  let lastRef: string | null = null;
   try {
-    while (running && !longAbort && Date.now() - started < 20_000) {
-      const shot = await invoke<{ fileRef?: string | null } | null>('snip_capture_region', {
-        x: base.x, y: base.y, w: base.w, h: base.h, includeCursor: false,
-      }).catch(() => null);
-      const ref = shot?.fileRef ?? null;
-      if (ref) {
-        if (refs[refs.length - 1] !== ref) {
-          refs.push(ref);
-          longFrames.value = refs.length;
-          idle = 0;
-        } else {
-          idle++;
-          // 至少拼过一帧 + 连续静止 ≈2.1s → 认为滚动结束
-          if (refs.length >= 2 && idle >= 6) running = false;
+    if (auto) {
+      // 初始帧：等画面稳定（页面加载/懒加载动画收敛）
+      for (let i = 0; i < 10; i++) {
+        const r = await captureLongFrame(base);
+        if (r && r === lastRef) break;
+        lastRef = r;
+        await sleep(LONG_AUTO_POLL_MS);
+      }
+      if (lastRef) pushFrame(lastRef);
+    }
+    let running = true;
+    while (running && !longAbort) {
+      const elapsed = Date.now() - started;
+      const maxMs = auto ? LONG_AUTO_MAX_MS : LONG_MAX_MS;
+      if (elapsed >= maxMs) break;
+      if (auto && refs.length >= LONG_AUTO_MAX_FRAMES) break;
+
+      if (auto) {
+        // 驱动底层窗口滚动（PostMessage 滚轮，无需焦点/不移动光标）
+        const ok = await invoke<boolean>('snip_scroll_at', {
+          x: base.x + Math.floor(base.w / 2),
+          y: base.y + Math.floor(base.h / 2),
+          delta: wheelDelta,
+        }).catch(() => false);
+        if (!ok) { scrollFailed = true; break; }
+        // 等待内容变化（覆盖懒加载 / 重渲染延迟）
+        let changed: string | null = null;
+        for (let i = 0; i < LONG_AUTO_CHANGE_POLLS; i++) {
+          await sleep(LONG_AUTO_POLL_MS);
+          if (longAbort) break;
+          const r = await captureLongFrame(base);
+          if (r && r !== lastRef) { changed = r; break; }
+        }
+        if (longAbort) break;
+        if (!changed) {
+          // 连续多次滚动画面不变：已到底（或目标窗口不可滚动）
+          if (++idleScrolls >= 3) break;
+          longSeconds.value = Math.round((Date.now() - started) / 1000);
+          continue;
+        }
+        idleScrolls = 0;
+        // 等画面稳定：懒加载图片/动画会持续改变引用，取最后一帧稳定画面
+        let stable = changed;
+        for (let i = 0; i < 8; i++) {
+          await sleep(150);
+          if (longAbort) break;
+          const r = await captureLongFrame(base);
+          if (!r) break;
+          if (r === stable) break;
+          stable = r;
+        }
+        if (stable !== lastRef) {
+          lastRef = stable;
+          pushFrame(stable);
+        }
+      } else {
+        const ref = await captureLongFrame(base);
+        if (ref) {
+          if (!pushFrame(ref)) {
+            idle++;
+            // 至少拼过一帧 + 连续静止 → 认为滚动结束
+            if (refs.length >= 2 && idle >= LONG_IDLE_TICKS) running = false;
+          } else {
+            idle = 0;
+          }
         }
       }
       longSeconds.value = Math.round((Date.now() - started) / 1000);
-      if (running) await sleep(350);
+      // 超时预警：剩余时间不足时 HUD 变红（滚动可见提示，避免内容被静默截断）
+      const maxMsWarn = auto ? LONG_AUTO_MAX_MS : LONG_MAX_MS;
+      longTimeoutWarn.value = Date.now() - started >= maxMsWarn - LONG_WARN_MS;
+      if (!auto && running) await sleep(LONG_TICK_MS);
     }
   } finally {
     await win.setIgnoreCursorEvents(false).catch(() => {});
     longMode.value = false;
+    longTimeoutWarn.value = false;
   }
   // Esc 中止：直接结束会话，不做拼接
   if (longAbort) {
@@ -1678,8 +1866,18 @@ async function runLongCapture(): Promise<void> {
     void emit('snip:cancel');
     return;
   }
-  if (refs.length < 2) {
+  if (scrollFailed && refs.length === 0) {
+    snipNotify({ kind: 'error', text: t('snip.long_scroll_failed') });
+    return;
+  }
+  if (refs.length === 0) {
     snipNotify({ kind: 'info', text: t('snip.long_empty') });
+    return;
+  }
+  // 单帧（页面不可滚动 / 已到底）：无需拼接，直接把该帧作为结果
+  if (refs.length === 1) {
+    void emit('snip:long-done', { fileRef: refs[0], frames: 1 });
+    void emit('snip:cancel');
     return;
   }
   const stitched = await invoke<{ fileRef?: string | null } | null>('snip_stitch_vertical', {
@@ -2034,13 +2232,28 @@ watch([mode, annoTool], () => {
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
   >
-    <!-- 长截图 HUD（唯一在穿透态保留的图层；窗口此时鼠标穿透，仅作提示） -->
+    <!-- 长截图实时预览 minimap（穿透态唯一内容图层）：增长式缩略图，用户随时确认已捕获范围（P1-问题2） -->
+    <div
+        v-if="longMode && longPreviewH > 0"
+        class="pointer-events-none absolute right-4 top-4 z-50 flex flex-col items-center gap-1.5"
+    >
+      <div class="overflow-hidden rounded-lg border border-white/30 bg-black/70 p-1 shadow-lg backdrop-blur">
+        <canvas
+            ref="longPreviewCanvas"
+            class="block rounded"
+            :style="{ width: `${LONG_PREVIEW_W}px`, height: `${longPreviewH}px` }"
+        />
+      </div>
+      <span class="rounded-full bg-black/75 px-2 py-0.5 text-[10px] text-white/90">{{ t('snip.long_preview_captured') }}</span>
+    </div>
+    <!-- 长截图 HUD（唯一在穿透态保留的图层；窗口此时鼠标穿透，仅作提示；临近超时变红预警） -->
     <div
         v-if="longMode"
-        class="snip-long-hud pointer-events-none absolute bottom-8 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-xs text-white shadow-lg backdrop-blur"
+        class="snip-long-hud pointer-events-none absolute bottom-8 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs text-white shadow-lg backdrop-blur transition-colors"
+        :class="longTimeoutWarn ? 'bg-red-600/85' : 'bg-black/75'"
     >
       <svg class="h-3.5 w-3.5 animate-spin text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9" /></svg>
-      <span>{{ t('snip.long_hud', { n: longFrames, s: longSeconds }) }}</span>
+      <span>{{ t(longAuto ? 'snip.long_hud_auto' : 'snip.long_hud', { n: longFrames, s: longSeconds }) }}</span>
     </div>
     <!-- 冻结画面（imgfile 引用按需读盘为 data URL） -->
     <img
@@ -2069,6 +2282,14 @@ watch([mode, annoTool], () => {
         class="pointer-events-none absolute bg-black"
         :style="{ left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, opacity: maskOpacity / 100 }"
     />
+
+    <!-- 空闲态操作提示：默认不预选任何区域，引导用户自主拖拽框选 -->
+    <div
+        v-if="mode === 'idle' || (mode === 'selected' && preselected)"
+        class="pointer-events-none absolute left-1/2 top-6 z-40 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs text-white/90 backdrop-blur"
+    >
+      {{ mode === 'idle' ? t('snip.idle_drag_hint') : t('snip.preselect_active_hint') }}
+    </div>
 
     <!-- 窗口吸附高亮（idle 态蓝色虚线框；粗细随缩放） -->
     <div
@@ -2258,15 +2479,25 @@ watch([mode, annoTool], () => {
           <svg v-if="!autoMaskRunning" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18" /><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.4 4.5" /><path d="M6.6 6.6A17.6 17.6 0 0 0 2 12s3.5 7 10 7a10.9 10.9 0 0 0 4.4-.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>
           <svg v-else class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9" /></svg>
         </button>
-        <!-- 长截图：隐藏 UI 并穿透鼠标后逐帧抓取选区，静止自动结束（P2） -->
+        <!-- 长截图：手动滚动捕获（静止自动结束） -->
         <button
             type="button"
             v-tip="t('snip.btn_long')"
             class="flex h-7 w-7 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 disabled:opacity-40"
             :disabled="longMode"
-            @click.stop="runLongCapture"
+            @click.stop="runLongCapture(false)"
         >
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="9" rx="1.5" /><rect x="7" y="13" width="10" height="9" rx="1.5" /><path d="M12 9.5v5" /></svg>
+        </button>
+        <!-- 整页长截图：自动滚动 + 逐屏捕获，一键捕获整个滚动区域 -->
+        <button
+            type="button"
+            v-tip="t('snip.btn_long_auto')"
+            class="flex h-7 w-7 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 disabled:opacity-40"
+            :disabled="longMode"
+            @click.stop="runLongCapture(true)"
+        >
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M12 7v10" /><path d="m9 14 3 3 3-3" /><path d="M9 10 12 7l3 3" /></svg>
         </button>
         <!-- AI 识图：未配置可用 AI 时隐藏（P2） -->
         <button

@@ -427,7 +427,11 @@ async function openSnipInner(entry: SnipEntry): Promise<void> {
     cap.cursorX >= mm.position.x && cap.cursorX < mm.position.x + mm.size.width &&
     cap.cursorY >= mm.position.y && cap.cursorY < mm.position.y + mm.size.height);
   const scale = cursorMon?.scaleFactor || 1;
-  const preselect = await computePreselect(entry, cap, scale, cursorMon as MonInfo | undefined);
+  // region 入口强制自由框选：绝不下发预选区域（防止任何历史选区/整屏预选
+  // 让用户一进入截图就处于「已选中整屏」状态，必须由用户自己拖拽选择）
+  const preselect = entry === 'region'
+    ? null
+    : await computePreselect(entry, cap, scale, cursorMon as MonInfo | undefined);
 
   // 3. 常驻窗移到目标显示器（物理像素直传，避免除法取整误差）→ 投数据 → 显示取焦
   const win = await ensureOverlay();
