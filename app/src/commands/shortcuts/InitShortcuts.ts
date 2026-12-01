@@ -18,6 +18,7 @@ import {CreateNoteCommand} from "~/src/commands/local/CreateNoteCommand"
 import {FocusSearchCommand} from "~/src/commands/local/FocusSearchCommand"
 import {GlobalSearchCommand} from "~/src/commands/local/GlobalSearchCommand"
 import {CycleColorSchemeCommand} from "~/src/commands/local/CycleColorSchemeCommand"
+import {CyclePinnedGroupCommand} from "~/src/commands/local/CyclePinnedGroupCommand"
 import {BubbleToggleCommand} from "~/src/commands/local/BubbleToggleCommand"
 import {ScreenshotCommand} from "~/src/commands/global/ScreenshotCommand"
 import dbService from "~/src/db/dbService";
@@ -44,6 +45,8 @@ const focusSearchCommand = new FocusSearchCommand()
 // Ctrl+P：全局搜索命令面板
 const globalSearchCommand = new GlobalSearchCommand()
 const cycleColorSchemeCommand = new CycleColorSchemeCommand()
+// Ctrl+G：切换常用剪贴分组（单键循环）
+const cyclePinnedGroupCommand = new CyclePinnedGroupCommand()
 // Ctrl+Alt+A 等：全局截图（snipManager 会话，多入口）
 const screenshotCommand = new ScreenshotCommand('region')
 const screenshotFullscreenCommand = new ScreenshotCommand('fullscreen')
@@ -145,6 +148,18 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         command: favoriteCommand,
         title: 'shortcut.favorite_item',
         enabled: true
+    },
+    {
+        // 切换常用剪贴分组：全局快捷键（应用未聚焦时也可切组）；
+        // holdRepeat：按住组合键再按住 G 会按节拍连续切换，松开 G 立即停止
+        id: 'cycle_pinned_group',
+        key: 'Control+G',
+        defaultKey: 'Control+G',
+        scope: 'global',
+        command: cyclePinnedGroupCommand,
+        title: 'shortcut.cycle_pinned_group',
+        enabled: true,
+        holdRepeat: true
     },
     {
         id: 'toggle_always_on_top',
