@@ -2,24 +2,7 @@ import { ref } from 'vue';
 import { unregister } from '@tauri-apps/plugin-global-shortcut';
 import { ShortcutManager } from './ShortcutManager';
 import { ToggleWindowCommand } from '../global/ToggleWindowCommand';
-import { HideWindowCommand } from '../local/HideWindowCommand';
 import type { ShortcutConfig, ShortcutScope } from './ShortcutConfig';
-import {CursorMoveCommand} from "~/src/commands/local/CursorMoveCommand";
-import {PasteCommand} from "~/src/commands/local/PasteCommand";
-import {SwitchTabCommand} from "~/src/commands/local/SwitchTabCommand";
-import {DelCommand} from  "~/src/commands/local/DelCommand"
-import {FavoriteCommand} from  "~/src/commands/local/FavoriteCommand"
-import {ToggleAlwaysOnTopCommand} from "~/src/commands/local/ToggleAlwaysOnTopCommand"
-import {AddToPinnedCommand} from "~/src/commands/local/AddToPinnedCommand"
-import {PinnedClipPasteCommand} from "~/src/commands/local/PinnedClipPasteCommand"
-import {ClipboardSlotPasteCommand} from "~/src/commands/local/ClipboardSlotPasteCommand"
-import {ContextEditCommand} from "~/src/commands/local/ContextEditCommand"
-import {CreateNoteCommand} from "~/src/commands/local/CreateNoteCommand"
-import {FocusSearchCommand} from "~/src/commands/local/FocusSearchCommand"
-import {GlobalSearchCommand} from "~/src/commands/local/GlobalSearchCommand"
-import {CycleColorSchemeCommand} from "~/src/commands/local/CycleColorSchemeCommand"
-import {CyclePinnedGroupCommand} from "~/src/commands/local/CyclePinnedGroupCommand"
-import {BubbleToggleCommand} from "~/src/commands/local/BubbleToggleCommand"
 import {ScreenshotCommand} from "~/src/commands/global/ScreenshotCommand"
 import dbService from "~/src/db/dbService";
 import { normalizeShortcutKey } from "~/utils/shortcutFormat";
@@ -27,34 +10,11 @@ import { notifyIsland } from "~/composables/useCopyIsland";
 import { useI18n } from "~/composables/useI18n";
 
 const toggleWindowCommand = new ToggleWindowCommand();
-const hideWindowCommand = new HideWindowCommand();
-const bubbleToggleCommand = new BubbleToggleCommand();
-const arrowUpCursorMoveCommand = new CursorMoveCommand(-1)
-const arrowDownCursorMoveCommand = new CursorMoveCommand(1)
-const pasteCommand = new PasteCommand()
-const switchPrevTabCommand = new SwitchTabCommand(-1)
-const switchNextTabCommand = new SwitchTabCommand(1)
-const delCommand = new DelCommand();
-const favoriteCommand = new FavoriteCommand()
-const toggleAlwaysOnTopCommand = new ToggleAlwaysOnTopCommand()
-const addToPinnedCommand = new AddToPinnedCommand()
-const contextEditCommand = new ContextEditCommand()
-// Ctrl+N：新建便签
-const createNoteCommand = new CreateNoteCommand()
-const focusSearchCommand = new FocusSearchCommand()
-// Ctrl+P：全局搜索命令面板
-const globalSearchCommand = new GlobalSearchCommand()
-const cycleColorSchemeCommand = new CycleColorSchemeCommand()
-// Ctrl+G：切换常用剪贴分组（单键循环）
-const cyclePinnedGroupCommand = new CyclePinnedGroupCommand()
 // Ctrl+Alt+A 等：全局截图（snipManager 会话，多入口）
 const screenshotCommand = new ScreenshotCommand('region')
 const screenshotFullscreenCommand = new ScreenshotCommand('fullscreen')
 const screenshotWindowCommand = new ScreenshotCommand('window')
 const screenshotLastCommand = new ScreenshotCommand('last')
-const pinnedClipCommands = Array.from({ length: 10 }, (_, i) => new PinnedClipPasteCommand(i + 1))
-
-const clipboardSlotCommands = Array.from({ length: 10 }, (_, i) => new ClipboardSlotPasteCommand(i + 1))
 
 const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     {
@@ -66,184 +26,6 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         title: 'shortcut.toggle_window',
         enabled: true
     },
-    {
-        // Ctrl+B 为局部快捷键：仅剪贴板主窗口聚焦时响应（不全局拦截浏览器/其他应用的加粗键）；
-        // 环打开期间焦点在环 overlay 窗口，由其 keydown 转发 ring:close 实现 toggle off
-        id: 'bubble_toggle',
-        key: 'CommandOrControl+B',
-        defaultKey: 'CommandOrControl+B',
-        scope: 'local',
-        command: bubbleToggleCommand,
-        title: 'shortcut.bubble_toggle',
-        enabled: true
-    },
-    {
-        id: 'hide_window',
-        key: 'Escape',
-        defaultKey: 'Escape',
-        scope: 'local',
-        command: hideWindowCommand,
-        title: 'shortcut.hide_window',
-        enabled: true
-    },
-    {
-        id: 'select_prev',
-        key: 'ArrowUp',
-        defaultKey: 'ArrowUp',
-        scope: 'local',
-        command: arrowUpCursorMoveCommand,
-        title: 'shortcut.select_prev',
-        enabled: true
-    },
-    {
-        id: 'select_next',
-        key: 'ArrowDown',
-        defaultKey: 'ArrowDown',
-        scope: 'local',
-        command: arrowDownCursorMoveCommand,
-        title: 'shortcut.select_next',
-        enabled: true
-    },
-    {
-        id: 'paste',
-        key: 'Enter',
-        defaultKey: 'Enter',
-        scope: 'local',
-        command: pasteCommand,
-        title: 'shortcut.paste',
-        enabled: true
-    },
-    {
-        id: 'switch_prev_tab',
-        key: 'Control+ArrowLeft',
-        defaultKey: 'Control+ArrowLeft',
-        scope: 'local',
-        command: switchPrevTabCommand,
-        title: 'shortcut.switch_prev_tab',
-        enabled: true
-    },
-    {
-        id: 'switch_next_tab',
-        key: 'Control+ArrowRight',
-        defaultKey: 'Control+ArrowRight',
-        scope: 'local',
-        command: switchNextTabCommand,
-        title: 'shortcut.switch_next_tab',
-        enabled: true
-    },
-    {
-        id: 'delete_item',
-        key: 'Delete',
-        defaultKey: 'Delete',
-        scope: 'local',
-        command: delCommand,
-        title: 'shortcut.delete_item',
-        enabled: true
-    },
-    {
-        id: 'favorite_item',
-        key: 'Control+L',
-        defaultKey: 'Control+L',
-        scope: 'local',
-        command: favoriteCommand,
-        title: 'shortcut.favorite_item',
-        enabled: true
-    },
-    {
-        // 切换常用剪贴分组：全局快捷键（应用未聚焦时也可切组）；
-        // holdRepeat：按住组合键再按住 G 会按节拍连续切换，松开 G 立即停止
-        id: 'cycle_pinned_group',
-        key: 'Control+G',
-        defaultKey: 'Control+G',
-        scope: 'global',
-        command: cyclePinnedGroupCommand,
-        title: 'shortcut.cycle_pinned_group',
-        enabled: true,
-        holdRepeat: true
-    },
-    {
-        id: 'toggle_always_on_top',
-        key: 'Control+T',
-        defaultKey: 'Control+T',
-        scope: 'local',
-        command: toggleAlwaysOnTopCommand,
-        title: 'shortcut.toggle_always_on_top',
-        enabled: true
-    },
-    {
-        id: 'add_to_pinned',
-        key: 'Control+U',
-        defaultKey: 'Control+U',
-        scope: 'local',
-        command: addToPinnedCommand,
-        title: 'shortcut.add_to_pinned',
-        enabled: true
-    },
-    {
-        id: 'create_note',
-        key: 'Control+N',
-        defaultKey: 'Control+N',
-        scope: 'local',
-        command: createNoteCommand,
-        title: 'shortcut.create_note',
-        enabled: true
-    },
-    {
-        id: 'find_in_tab',
-        key: 'CommandOrControl+F',
-        defaultKey: 'CommandOrControl+F',
-        scope: 'local',
-        command: focusSearchCommand,
-        title: 'shortcut.find_in_tab',
-        enabled: true
-    },
-    {
-        id: 'global_search',
-        key: 'CommandOrControl+P',
-        defaultKey: 'CommandOrControl+P',
-        scope: 'local',
-        command: globalSearchCommand,
-        title: 'shortcut.global_search',
-        enabled: true
-    },
-    {
-        id: 'cycle_color_scheme',
-        key: '',
-        defaultKey: '',
-        scope: 'local',
-        command: cycleColorSchemeCommand,
-        title: 'shortcut.cycle_color_scheme',
-        enabled: true
-    },
-    {
-        id: 'save_note',
-        key: 'Control+Enter',
-        defaultKey: 'Control+Enter',
-        scope: 'local',
-        command: contextEditCommand,
-        title: 'shortcut.save_note',
-        enabled: true
-    },
-    // Ctrl+1~Ctrl+0：粘贴常用剪贴列表第 N 项（第 10 项对应 0），全局生效
-    ...Array.from({ length: 10 }, (_, i) => ({
-        id: `pinned_paste_${i + 1}`,
-        key: `CommandOrControl+${i + 1 === 10 ? 0 : i + 1}`,
-        defaultKey: `CommandOrControl+${i + 1 === 10 ? 0 : i + 1}`,
-        scope: 'global' as const,
-        command: pinnedClipCommands[i]!,
-        title: 'shortcut.pinned_paste',
-        enabled: true
-    })),
-    // Ctrl+Shift+1~Ctrl+Shift+0：粘贴主剪贴板列表第 N 项（第 10 项对应 0），全局生效
-    ...Array.from({ length: 10 }, (_, i) => ({
-        id: `slot_paste_${i + 1}`,
-        key: `CommandOrControl+Shift+${i + 1 === 10 ? 0 : i + 1}`,
-        defaultKey: `CommandOrControl+Shift+${i + 1 === 10 ? 0 : i + 1}`,
-        scope: 'global' as const,
-        command: clipboardSlotCommands[i]!,
-        title: 'shortcut.slot_paste',
-        enabled: true
-    })),
     // Ctrl+Alt+A：截图（global，任意应用唤起；总开关关闭时弹岛提示）
     {
         id: 'screenshot',

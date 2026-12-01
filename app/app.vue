@@ -1,26 +1,17 @@
 <template>
   <div class="flex h-screen flex-col overflow-hidden rounded-2xl">
-    <!-- 图片查看器/tooltip/智能剪贴板气泡/灵动岛历史/便签配色卡片/桌面便签/自绘托盘菜单等子窗口不渲染主窗口的自定义 TitleBar
-         （历史窗口为原生边框，自带标题栏与关闭按钮，不重复渲染导航与窗口控制） -->
-    <TitleBar v-if="!isChildWindowRoute" />
-    <!-- 相对定位包裹层：自绘滚动条滑块（ScrollIndicator）按此定位，只覆盖滚动区、不含标题栏。
-         #app-main 由原 flex 项降为层内 h-full，盒子尺寸与原先一致。 -->
+    <!-- 子窗口（quickbar / 托盘菜单 / 截图贴图）不渲染主窗口 chrome；
+         主窗口仅作为快捷键注册与托盘宿主（截图由 Ctrl+Alt+A 全局唤起） -->
     <div class="relative min-h-0 flex-1">
       <main id="app-main" class="h-full overflow-y-auto" :class="{ 'is-main-window': isMainWindow() }">
         <NuxtPage />
       </main>
-      <!-- 自绘滚动条只服务主窗口：只有它会在长短不一的 Tab 内容间切换 -->
-      <ScrollIndicator v-if="isMainWindow()" />
-      <!-- 首次使用引导层：主窗口 KV 门控自动弹出，设置页可回看（子窗口不渲染） -->
-      <OnboardingOverlay v-if="isMainWindow()" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 
-import TitleBar from "~/components/mainpage/TitleBar.vue";
-import ScrollIndicator from "~/components/mainpage/ScrollIndicator.vue";
 import {isTauri} from "~/utils/env";
 import { getCurrentWindow, getAllWindows } from '@tauri-apps/api/window';
 import statsService from "~/src/statistics/statsService";
@@ -61,8 +52,8 @@ function isMainWindow(): boolean {
 
 const route = useRoute();
 
-/** 子窗口路由：不渲染主窗口 TitleBar（导航 + 窗口控制）；/note-pin/{id} 为动态段按前缀匹配 */
-const CHILD_WINDOW_ROUTES = ['/viewer', '/tooltip', '/bubble', '/island-history', '/note-colors', '/tray-menu', '/note-pin', '/snip-quickbar'];
+/** 子窗口路由：截图 quickbar / 自绘托盘菜单（/note-pin/{id} 动态段按前缀匹配的逻辑已随便签移除） */
+const CHILD_WINDOW_ROUTES = ['/snip-quickbar', '/tray-menu'];
 const isChildWindowRoute = computed(() => CHILD_WINDOW_ROUTES.some(p => route.path === p || route.path.startsWith(`${p}/`)));
 
 /** 应用模块注册表（组合根装配；boot 按依赖拓扑序 init→start，shutdown 反序 stop→dispose） */
@@ -113,13 +104,11 @@ onMounted(async () => {
           for (const w of windows) {
             try {
               if (w.label === 'main') continue;
-              // 灵动岛独立运行：主窗口隐藏到托盘后岛仍正常提供复制/粘贴反馈
+              // 灵动岛独立运行：主窗口隐藏到托盘后岛仍正常提供截图反馈
               if (w.label === 'clipboard-bubble-island' || w.label === 'island-history') continue;
               // 托盘菜单常驻热窗口：保持存活（右键秒开），且其失焦自收起不受影响
               if (w.label === 'tray-menu') continue;
-              // 桌面便签常驻置顶：主窗口收起到托盘不影响已钉桌签（随自身关闭按钮/便签删除收尾）
-              if (w.label.startsWith('note-pin-')) continue;
-              // 截图贴图常驻置顶：与桌签同语义（随自身把手关闭/双击收尾）
+              // 截图贴图常驻置顶：随自身把手关闭/双击收尾
               if (w.label.startsWith('snip-pin-')) continue;
               if (await w.isVisible()) await w.close();
             } catch { /* 忽略单窗关闭失败 */ }

@@ -12,9 +12,17 @@ import { createBackupRepository, type BackupRepository } from "../core/db/reposi
 import { createDataTransferRepository, type DataTransferRepository, type DataBundle } from "../core/db/repositories/dataTransferRepository";
 import type { PageQuery } from "../core/db/sql";
 import statsService from "~/src/statistics/statsService";
-import { dateRangeToMs } from "~/src/statistics/chartMath";
 import { startClipboardListener, suppressUseCountBump } from "../clipboard/clipboardListener";
 import { getActivePinnedGroupId } from "../pinned/activeGroup";
+
+/** 本地时区日期串 → 毫秒区间（end 开区间）：统计 UI 移除后由 chartMath 收拢为此局部实现 */
+function dateRangeToMs(from: string, to: string): { startMs: number; endMs: number } {
+    const [fy, fm, fd] = from.split('-').map(Number);
+    const [ty, tm, td] = to.split('-').map(Number);
+    const startMs = new Date(fy ?? 0, (fm ?? 1) - 1, fd ?? 1).getTime();
+    const endMs = new Date(ty ?? 0, (tm ?? 1) - 1, (td ?? 1) + 1).getTime();
+    return { startMs, endMs };
+}
 
 /**
  * 数据库服务门面：

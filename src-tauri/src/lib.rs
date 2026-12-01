@@ -1,31 +1,21 @@
-//! 装配根（对齐前端 modules/index.ts 组合根）：
-//! 域模块（core / clipboard / island / ai / app_usage / commands / db）在此注册插件、
-//! 注入 traits 抽象实现、登记命令清单；各域自身不感知装配细节。
+//! 装配根（截图工具版）：仅保留 snip / ai / db / commands 域——
+//! 域模块在此注册插件、登记命令清单；各域自身不感知装配细节。
 
 mod ai;
-mod app_usage;
 mod clipboard;
 mod commands;
 mod core;
 mod db;
-mod island;
 mod snip;
 
 use std::sync::Arc;
 use tauri::Manager;
 
-use app_usage::PlatformForegroundSource;
 use clipboard::image_store::FsImageStore;
-use core::traits::{ForegroundSourceHandle, ImageStoreHandle};
+use core::traits::ImageStoreHandle;
 
-// 对外（tests/ 集成测试）公共 API：QR 扫描纯函数与 data URL 解码命令、
-// 图片文件存取核心、灵动岛 Webhook URL 校验、数据库迁移链、AI 引擎 base_url 规整
+// 对外（tests/ 集成测试）公共 API：DIB 结构解析（snip 测试参照）、数据库迁移链、AI 引擎 base_url 规整
 pub use clipboard::thumb;
-pub use app_usage::encode_data_url;
-#[cfg(target_os = "windows")]
-pub use app_usage::windows;
-pub use clipboard::image_store;
-pub use island::webhook;
 pub use db::migrations;
 pub use ai::engine;
 pub use snip::capture;
@@ -56,9 +46,9 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            // 依赖注入装配（State 不进 invoke 载荷的语义见 traits.rs）
+            // 依赖注入装配（State 不进 invoke 载荷的语义见 traits.rs）：
+            // 截图入库/OCR 经 image_store 读写 imgfile: 引用，需要 FsImageStore 注入
             app.manage(ImageStoreHandle(Arc::new(FsImageStore::new(app.handle().clone()))));
-            app.manage(ForegroundSourceHandle(Arc::new(PlatformForegroundSource)));
             // 主窗口冷启动居中：按所在显示器实际尺寸/DPR 居中（跨分辨率自适应）；
             // 仅建窗时执行一次，后续 Ctrl+I 唤出位置由前端 applyPopupPosition（弹出位置模式）接管
             if let Some(window) = app.get_webview_window("main") {
@@ -71,14 +61,6 @@ pub fn run() {
                         .build(),
                 )?;
             }
-            // 桌面应用使用时长：启动前台切换监听与 30s 分段结算（累计仅在设置开启后生效）
-            app_usage::start(app.handle().clone());
-            // 全局粘贴感知：系统级 Ctrl+V → 灵动岛"已粘贴" + 转发粘贴按键（失败仅降级）
-            commands::register_global_paste_hotkey(app.handle());
-            // 灵动岛 API 出站桥：应用内岛事件统一转 SSE 广播（常驻，与 API 开关无关，无订阅时零开销）
-            island::api::attach_event_bridge(app.handle());
-            // Windows toast AUMID 注册：让系统通知显示本应用名与图标（而非 PowerShell）
-            commands::notify::register_toast_identity(app.handle());
             Ok(())
         })
         .on_tray_icon_event(|tray, event| {
@@ -98,40 +80,13 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            commands::paste::paste,
             commands::menu::set_menu_theme,
             commands::lifecycle::quit_app,
-            commands::backup::write_auto_backup,
-            commands::backup::list_auto_backups,
-            commands::backup::read_auto_backup,
-            commands::backup::delete_auto_backup,
-            commands::notify::send_system_notification,
-            app_usage::set_app_usage_enabled,
-            app_usage::pull_app_usage,
-            app_usage::app_usage_supported,
-            app_usage::foreground_app_name,
-            app_usage::app_icon_by_name,
-            app_usage::list_process_names,
-            clipboard::thumb::clipboard_image_thumb,
-            clipboard::thumb::clipboard_capture_image,
-            clipboard::thumb::clipboard_image_probe,
-            clipboard::thumb::clipboard_qr_from_data_url,
-            clipboard::image_store::save_clipboard_image,
-            clipboard::image_store::read_clipboard_image_file,
-            clipboard::image_store::read_clipboard_image_files,
-            clipboard::image_store::delete_clipboard_image_file,
-            clipboard::image_store::list_clipboard_image_files,
-            clipboard::image_store::open_image_cache_dir,
-            clipboard::image_store::delete_clipboard_image_files,
             ai::engine::ai_test_connection,
             ai::engine::ai_complete,
             ai::engine::ai_vision_complete,
             ai::secret::ai_key_get,
             ai::secret::ai_key_set,
-            island::api::island_api_apply,
-            island::api::island_history_result,
-            island::webhook::island_webhook_apply,
-            island::webhook::island_webhook_test,
             snip::capture::snip_capture_screen,
             snip::capture::snip_crop_region,
             snip::capture::snip_write_clipboard_dib,

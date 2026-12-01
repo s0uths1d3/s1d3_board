@@ -5,12 +5,6 @@ import { appConnection } from '../core/db/appConnection';
 import { runDatabaseMigrations } from '../core/db/migrator';
 import { createSettingsRepository } from '../core/db/repositories/settingsRepository';
 import { settingsModule } from './settings.module';
-import { smartClipModule } from './smartClip.module';
-import { clipboardModule } from './clipboard.module';
-import { islandModule } from './island.module';
-import { statisticsModule } from './statistics.module';
-import { backupModule } from './backup.module';
-import { todoReminderModule } from './todoReminder.module';
 import { shortcutsModule } from './shortcuts.module';
 
 /**
@@ -46,15 +40,9 @@ export const appContext = createModuleContext({
     config: createSettingsConfigStore(),
 });
 
-/** 模块清单（注册顺序 = 无依赖时的执行顺序） */
+/** 模块清单（注册顺序 = 无依赖时的执行顺序）：截图工具仅保留设置锚点与快捷键域 */
 const APP_MODULES: AppModule[] = [
     settingsModule,
-    smartClipModule,
-    clipboardModule,
-    islandModule,
-    statisticsModule,
-    backupModule,
-    todoReminderModule,
     shortcutsModule,
 ];
 
