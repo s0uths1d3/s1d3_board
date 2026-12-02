@@ -36,7 +36,7 @@
         <button
             type="button"
             v-tip="t('note.restore')"
-            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-colors hover:bg-white/40 hover:text-ink"
+            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink active:scale-90"
             @click="$emit('request-restore', note.id)"
         >
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
@@ -44,7 +44,7 @@
         <button
             type="button"
             v-tip="t('note.purge')"
-            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-colors hover:bg-danger/10"
+            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
             @click="$emit('request-purge', note.id)"
         >
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18L18 6M6 6l12 12" /></svg>
@@ -65,7 +65,7 @@
         <button
             type="button"
             v-tip="t('note.pin_desktop')"
-            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-colors hover:bg-white/40 hover:text-ink"
+            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink active:scale-90"
             @click="$emit('pin-desktop', note.id)"
         >
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
@@ -75,7 +75,7 @@
           <template #trigger>
             <div
                 v-tip="t('note.ai_organize')"
-                class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-colors hover:bg-white/40 hover:text-ink focus:outline-hidden"
+                class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink focus:outline-hidden active:scale-90"
             >
               <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.7L19.6 10l-5.7 1.9L12 17.6l-1.9-5.7L4.4 10l5.7-1.3z" /><path d="M19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z" /></svg>
             </div>
@@ -90,7 +90,7 @@
           <template #trigger>
             <div
                 v-tip="t('common.change_color')"
-                class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-colors hover:bg-white/40 hover:text-ink focus:outline-hidden"
+                class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink focus:outline-hidden active:scale-90"
             >
               <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path>
@@ -133,7 +133,7 @@
           <template #trigger>
             <div
                 v-tip="t('note.more_actions')"
-                class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-colors hover:bg-white/40 hover:text-ink focus:outline-hidden"
+                class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink focus:outline-hidden active:scale-90"
             >
               <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
             </div>
@@ -147,7 +147,7 @@
             type="button"
             @click="$emit('request-delete', $event)"
             v-tip="t('common.delete')"
-            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-colors hover:bg-danger/10"
+            class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
         >
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
