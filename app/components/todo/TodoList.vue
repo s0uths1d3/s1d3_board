@@ -20,7 +20,7 @@
               <template #trigger="{ open }">
                 <label class="btn-soft flex shrink-0 cursor-pointer items-center">
                   {{ currentFilterLabel }}
-                  <svg class="ml-1 h-4 w-4 transform transition-transform duration-200" :class="{ 'rotate-180': open }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg class="ico ico-chev ml-1 h-4 w-4" :class="{ 'rotate-180': open }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                   </svg>
                 </label>
@@ -36,7 +36,7 @@
               <template #trigger="{ open }">
                 <label class="btn-soft flex cursor-pointer items-center">
                   {{ t('todo.sort') }}
-                  <svg class="ml-1 h-4 w-4 transform transition-transform duration-200" :class="{ 'rotate-180': open }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg class="ico ico-chev ml-1 h-4 w-4" :class="{ 'rotate-180': open }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"></path>
                   </svg>
                 </label>
@@ -57,7 +57,7 @@
                   v-tip="t('todo.view_list')"
                   @click="view = 'list'"
               >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg class="ico ico-list h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
                 <span class="hidden text-sm md:inline">{{ t('todo.view_list') }}</span>
@@ -69,7 +69,7 @@
                   v-tip="t('todo.trash')"
                   @click="view = 'trash'"
               >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg class="ico ico-trash h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
                 <span class="hidden text-sm md:inline">{{ t('todo.trash') }}</span>
@@ -82,7 +82,7 @@
                 class="btn-gold ml-auto flex h-10 shrink-0 items-center gap-1.5 px-3"
                 v-tip="t(showAddForm ? 'todo.collapse' : 'todo.expand_add_form')"
             >
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="ico ico-plus h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
               </svg>
               <span class="hidden text-sm sm:inline">{{ t('todo.new_task_btn') }}</span>
@@ -115,7 +115,7 @@
                         v-tip="t('todo.nlp_parse')"
                         @click="parseNlp"
                     >
-                      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <svg class="ico ico-sparkle h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M5 3v4M3 5h4M6 17v4M4 19h4M13 3l4.5 11-2 .5-1.5 4.5L9.5 8 13 3z" />
                       </svg>
                       {{ nlpParsing ? t('todo.nlp_parsing') : t('todo.nlp_parse') }}
@@ -174,7 +174,7 @@
                   >
                     {{ advancedOpen ? t('todo.more_options_hide') : t('todo.more_options') }}
                     <svg
-                        class="h-3.5 w-3.5 transition-transform" :class="advancedOpen ? 'rotate-180' : ''"
+                        class="ico ico-chev h-3.5 w-3.5" :class="advancedOpen ? 'rotate-180' : ''"
                         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
                     >
                       <path d="M6 9l6 6 6-6" />
@@ -197,7 +197,7 @@
                       v-tip="t('common.reset')"
                       class="btn-soft flex h-9 w-9 items-center justify-center p-0"
                   >
-                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg class="ico ico-rot h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                       <path d="M3 3v5h5" />
                     </svg>
@@ -240,7 +240,7 @@
                         <template #trigger>
                           <label class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-accent bg-surface-field px-3 text-sm text-ink transition-colors hover:border-gold">
                             {{ t('todo.template_apply') }}
-                            <svg class="h-3.5 w-3.5 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <svg class="ico ico-chev h-3.5 w-3.5 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                               <path d="M6 9l6 6 6-6" />
                             </svg>
                           </label>
@@ -257,7 +257,7 @@
                                     class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                                     @click.stop="removeTemplate(tpl.id)"
                                 >
-                                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                                  <svg class="ico-self ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
                                 </button>
                               </div>
                             </li>
@@ -311,7 +311,7 @@
             @purge="askPurge"
         />
         <div v-if="trashTopTodos.length === 0" class="py-20 text-center">
-          <svg class="mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="ico ico-float mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
           </svg>
           <p class="text-lg text-ink-faint">{{ t('todo.trash_empty') }}</p>
@@ -359,7 +359,7 @@
       </div>
 
       <div v-if="view === 'list' && filteredAndSortedTodos.length === 0" class="py-20 text-center">
-        <svg class="mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="ico ico-float mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
         </svg>
         <p class="text-lg text-ink-faint">

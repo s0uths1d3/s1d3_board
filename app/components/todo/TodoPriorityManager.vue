@@ -85,7 +85,7 @@ const rowLevelInput = (e: Event, idx: number) => {
               class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
               @click="removeRow(idx)"
           >
-            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
@@ -106,7 +106,7 @@ const rowLevelInput = (e: Event, idx: number) => {
           class="btn-soft flex items-center gap-1 px-3 py-1 text-xs"
           @click="addRow"
       >
-        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="ico ico-plus h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 5v14M5 12h14" />
         </svg>
         {{ t('todo.add_level') }}

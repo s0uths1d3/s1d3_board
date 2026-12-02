@@ -240,7 +240,7 @@ const detailLunar = computed(() => lunarDayInfo(ymdToDate(selectedDate.value)))
     <!-- 头部：月导航 + 视图/周起始切换 -->
     <div class="mb-3 flex shrink-0 items-center justify-between gap-2">
       <button type="button" class="btn-soft flex h-8 w-8 items-center justify-center p-2" v-tip="t('todo.cal_prev')" @click="navPrev">
-        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+        <svg class="ico ico-arrow-l h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
       </button>
       <div class="flex items-center gap-2">
         <span class="text-sm font-bold text-ink tabular-nums">{{ monthTitle }}</span>
@@ -250,10 +250,10 @@ const detailLunar = computed(() => lunarDayInfo(ymdToDate(selectedDate.value)))
         <!-- 月/周视图切换（图标按钮，v-tip 提示全名） -->
         <div class="flex overflow-hidden rounded-lg border border-accent/50">
           <button type="button" class="flex h-7 w-7 items-center justify-center rounded-md transition-all duration-200 ease-soft active:scale-90" :class="viewMode === 'month' ? 'bg-gold/15 text-gold' : 'text-ink-faint hover:text-ink-soft'" v-tip="t('todo.cal_view_month')" @click="viewMode = 'month'">
-            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 9h18M9 13h2M13 13h2M9 17h2M13 17h2" /></svg>
+            <svg class="ico ico-cal h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 9h18M9 13h2M13 13h2M9 17h2M13 17h2" /></svg>
           </button>
           <button type="button" class="flex h-7 w-7 items-center justify-center rounded-md transition-all duration-200 ease-soft active:scale-90" :class="viewMode === 'week' ? 'bg-gold/15 text-gold' : 'text-ink-faint hover:text-ink-soft'" v-tip="t('todo.cal_view_week')" @click="viewMode = 'week'">
-            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="7" rx="2" /><path d="M9 9v7M15 9v7" /></svg>
+            <svg class="ico ico-list h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="7" rx="2" /><path d="M9 9v7M15 9v7" /></svg>
           </button>
         </div>
         <!-- 周起始日切换：按钮显示可切换到的目标 -->
@@ -261,7 +261,7 @@ const detailLunar = computed(() => lunarDayInfo(ymdToDate(selectedDate.value)))
           {{ weekStart === 0 ? t('todo.cal_start_mon') : t('todo.cal_start_sun') }}
         </button>
         <button type="button" class="btn-soft flex h-8 w-8 items-center justify-center p-2" v-tip="t('todo.cal_next')" @click="navNext">
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+          <svg class="ico ico-arrow-r h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6" /></svg>
         </button>
       </div>
     </div>

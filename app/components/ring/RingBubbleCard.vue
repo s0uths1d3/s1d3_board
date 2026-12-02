@@ -114,7 +114,7 @@ function onPointerMove(e: PointerEvent): void {
               class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-gold/10 hover:text-gold group-hover:opacity-100 active:scale-90"
               :title="t('island.to_todo')"
               @click.stop="emit('dispatch', 'todo')">
-            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-list h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="8" y="2" width="8" height="4" rx="1" />
               <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
               <path d="m9 14 2 2 4-4" />
@@ -125,7 +125,7 @@ function onPointerMove(e: PointerEvent): void {
               class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-gold/10 hover:text-gold group-hover:opacity-100 active:scale-90"
               :title="t('island.to_note')"
               @click.stop="emit('dispatch', 'note')">
-            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-list h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M20 5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h10.5L20 15.5V5z" />
               <path d="M15.5 20v-4.5H20" />
             </svg>
@@ -135,7 +135,7 @@ function onPointerMove(e: PointerEvent): void {
               class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-gold/10 hover:text-gold group-hover:opacity-100 active:scale-90"
               :title="t('bubble.pin')"
               @click.stop="emit('pin')">
-            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-pin h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 17v5" />
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
             </svg>

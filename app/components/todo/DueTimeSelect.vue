@@ -523,13 +523,13 @@ onBeforeUnmount(() => {
       <span class="flex shrink-0 items-center gap-1.5">
         <svg
           v-if="modelValue"
-          class="h-3.5 w-3.5 text-ink-faint transition-colors hover:text-ink"
+          class="ico-self ico-x h-3.5 w-3.5 text-ink-faint transition-colors hover:text-ink"
           viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
           @click.stop="clearValue"
         >
           <path d="M6 18L18 6M6 6l12 12" />
         </svg>
-        <svg class="h-4 w-4 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+        <svg class="ico ico-cal h-4 w-4 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
              stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 2v4m8-4v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
         </svg>
@@ -599,7 +599,7 @@ onBeforeUnmount(() => {
                 @contextmenu.prevent="openGroupCtxMenu(g.id, $event)"
               >
                 <span class="truncate">{{ dueGroupName(g) }}</span>
-                <svg class="h-3 w-3 shrink-0 transition-transform duration-200" :class="{ 'rotate-180': groupOpen[g.id] }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg class="ico ico-chev h-3 w-3 shrink-0" :class="{ 'rotate-180': groupOpen[g.id] }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M6 9l6 6 6-6" />
                 </svg>
               </button>

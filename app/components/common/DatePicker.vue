@@ -497,13 +497,13 @@ const clearable = computed(() => hasValue.value);
       <span class="flex shrink-0 items-center gap-1.5">
         <svg
           v-if="clearable"
-          class="h-3.5 w-3.5 text-ink-faint transition-all duration-200 ease-soft hover:text-ink active:scale-90"
+          class="ico-self ico-x h-3.5 w-3.5 text-ink-faint transition-all duration-200 ease-soft hover:text-ink active:scale-90"
           viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
           @click.stop="clearValue"
         >
           <path d="M6 18L18 6M6 6l12 12" />
         </svg>
-        <svg class="h-4 w-4 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+        <svg class="ico ico-cal h-4 w-4 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
              stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 2v4m8-4v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
         </svg>

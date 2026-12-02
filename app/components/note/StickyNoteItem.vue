@@ -39,7 +39,7 @@
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink active:scale-90"
             @click="$emit('request-restore', note.id)"
         >
-          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
+          <svg class="ico ico-rot h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
         </button>
         <button
             type="button"
@@ -47,7 +47,7 @@
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
             @click="$emit('request-purge', note.id)"
         >
-          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18L18 6M6 6l12 12" /></svg>
+          <svg class="ico ico-x h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </template>
       <template v-else>
@@ -59,7 +59,7 @@
             :class="note.pinned === 1 ? 'text-gold' : 'text-ink-soft hover:bg-white/40 hover:text-ink'"
             @click="$emit('toggle-pin', note.id)"
         >
-          <svg class="h-3.5 w-3.5" :fill="note.pinned === 1 ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>
+          <svg class="ico ico-pin h-3.5 w-3.5" :fill="note.pinned === 1 ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>
         </button>
         <!-- 钉到桌面：独立置顶小窗常驻显示 -->
         <button
@@ -68,7 +68,7 @@
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink active:scale-90"
             @click="$emit('pin-desktop', note.id)"
         >
-          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
+          <svg class="ico ico-list h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
         </button>
         <!-- AI 整理：摘要 / 提取待办（依赖设置页 AI 配置，父级校验与执行） -->
         <UiDropdown align="center" :aria-label="t('note.ai_organize')" panel-class="glass-card w-fit rounded-2xl p-1.5 shadow-float">
@@ -77,7 +77,7 @@
                 v-tip="t('note.ai_organize')"
                 class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink focus:outline-hidden active:scale-90"
             >
-              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.7L19.6 10l-5.7 1.9L12 17.6l-1.9-5.7L4.4 10l5.7-1.3z" /><path d="M19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z" /></svg>
+              <svg class="ico ico-sparkle h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.7L19.6 10l-5.7 1.9L12 17.6l-1.9-5.7L4.4 10l5.7-1.3z" /><path d="M19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z" /></svg>
             </div>
           </template>
           <div class="w-44">
@@ -92,7 +92,7 @@
                 v-tip="t('common.change_color')"
                 class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft outline-hidden transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink focus:outline-hidden active:scale-90"
             >
-              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="ico ico-cal h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path>
               </svg>
             </div>
@@ -149,7 +149,7 @@
             v-tip="t('common.delete')"
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
         >
-          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="ico ico-trash h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
           </svg>
         </button>

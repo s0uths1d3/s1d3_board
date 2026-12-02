@@ -47,7 +47,7 @@ onMounted(() => {
           class="absolute right-0.5 top-0.5 z-10 rounded-md bg-secondary/80 p-0.5 text-ink-faint transition-all duration-200 ease-soft hover:bg-danger/10 hover:text-danger active:scale-90"
           :title="t('bubble.close')"
           @click="emit('close')">
-        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="ico ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>
       </button>
@@ -68,7 +68,7 @@ onMounted(() => {
           :title="t('bubble.prev')"
           :disabled="total === 0"
           @click="emit('nav', -1)">
-        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+        <svg class="ico ico-arrow-l h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
       </button>
       <span class="min-w-[3.5rem] text-center text-[11px] font-medium tabular-nums text-ink-soft">{{ selected + 1 }} / {{ total }}</span>
       <button
@@ -77,7 +77,7 @@ onMounted(() => {
           :title="t('bubble.next')"
           :disabled="total === 0"
           @click="emit('nav', 1)">
-        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
+        <svg class="ico ico-arrow-r h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
       </button>
     </div>
 

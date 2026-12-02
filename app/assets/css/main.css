@@ -287,6 +287,68 @@ body::after {
   .btn-gold {
     @apply rounded-xl bg-gold px-4 py-2 text-sm font-medium text-on-gold transition-all duration-300 ease-soft hover:bg-gold-soft hover:shadow-float;
   }
+
+  /* ===== SVG 图标专属 hover 动效库 =====
+     按图标语义挂变体类（.ico-*），悬停触发"专属"动效而非通用缩放：
+     - 过渡 250ms ease-in-out（200-350ms 窗口中部），仅 transform/opacity，零重排
+     - 触发上下文：悬停图标所在的可交互容器（button/a/[role=button]）即触发，
+       图标是按钮视觉主体的场景；图标独立可点且与其它图标共享同一按钮时
+       （如 DatePicker 触发器里的清除 X），用 .ico-self 前缀改为仅图标自身悬停触发
+     - 移出沿同一条 transition 回落，无断层/跳变；变体语义见各条注释 */
+  .ico,
+  .ico-self {
+    /* 覆盖 transform 与四个独立变换属性（Tailwind v4 的 rotate-*/scale-* 走独立属性），
+       确保既有 rotate-180 展开态与 hover 变体都能平滑过渡 */
+    transition: transform 0.25s ease-in-out, rotate 0.25s ease-in-out, translate 0.25s ease-in-out, scale 0.25s ease-in-out, opacity 0.25s ease-in-out;
+  }
+
+  :is(button, a, label, [role='button']):hover .ico-plus { transform: rotate(90deg); }
+  .ico-self.ico-plus:hover { transform: rotate(90deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-rot { transform: rotate(180deg); }
+  .ico-self.ico-rot:hover { transform: rotate(180deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-rot-rev { transform: rotate(-180deg); }
+  .ico-self.ico-rot-rev:hover { transform: rotate(-180deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-trash { transform: rotate(-12deg) scale(1.1); }
+  .ico-self.ico-trash:hover { transform: rotate(-12deg) scale(1.1); }
+
+  :is(button, a, label, [role='button']):hover .ico-chev { transform: translateY(1.5px); }
+  .ico-self.ico-chev:hover { transform: translateY(1.5px); }
+
+  :is(button, a, label, [role='button']):hover .ico-cal { transform: translateY(-2px) rotate(-8deg); }
+  .ico-self.ico-cal:hover { transform: translateY(-2px) rotate(-8deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-sort { transform: translateY(-2px); }
+  .ico-self.ico-sort:hover { transform: translateY(-2px); }
+
+  :is(button, a, label, [role='button']):hover .ico-zoom { transform: scale(1.15); }
+  .ico-self.ico-zoom:hover { transform: scale(1.15); }
+
+  :is(button, a, label, [role='button']):hover .ico-list { transform: translateX(2px); }
+  .ico-self.ico-list:hover { transform: translateX(2px); }
+
+  :is(button, a, label, [role='button']):hover .ico-tag { transform: rotate(-8deg) scale(1.05); }
+  .ico-self.ico-tag:hover { transform: rotate(-8deg) scale(1.05); }
+
+  :is(button, a, label, [role='button']):hover .ico-x { transform: rotate(90deg) scale(1.1); }
+  .ico-self.ico-x:hover { transform: rotate(90deg) scale(1.1); }
+
+  :is(button, a, label, [role='button']):hover .ico-pin { transform: rotate(-15deg) scale(1.08); }
+  .ico-self.ico-pin:hover { transform: rotate(-15deg) scale(1.08); }
+
+  :is(button, a, label, [role='button']):hover .ico-sparkle { transform: rotate(15deg) scale(1.1); }
+  .ico-self.ico-sparkle:hover { transform: rotate(15deg) scale(1.1); }
+
+  :is(button, a, label, [role='button']):hover .ico-arrow-l { transform: translateX(-2px); }
+  .ico-self.ico-arrow-l:hover { transform: translateX(-2px); }
+
+  :is(button, a, label, [role='button']):hover .ico-arrow-r { transform: translateX(2px); }
+  .ico-self.ico-arrow-r:hover { transform: translateX(2px); }
+
+  /* 空状态插画等独立图形：仅悬停图形自身时轻浮起（无按钮上下文） */
+  .ico-float:hover { transform: translateY(-4px); }
 }
 
 /* ===== 便签拖动期间全局禁选（StickyNoteItem 按住时给 body 挂类）=====
