@@ -26,12 +26,19 @@ const navReorder = useLongPressReorder({
   onStateChange: (k) => { navDraggingKey.value = k; },
 });
 
-/** 导航配置行开关点击：拖拽结束后的 click 抑制切换 */
-function onNavRowToggle(row: (typeof navRows.value)[number]) {
+/** 导航配置行开关点击：拖拽结束后的 click 抑制切换。
+ *  等待持久化结果：写入失败时以 error 提示代替成功提示——此前保存被静默吞掉，
+ *  改动看似生效、重启即丢失（用户视角 = "不记住导航栏设置"） */
+async function onNavRowToggle(row: (typeof navRows.value)[number]) {
   if (navReorder.consumeDragged()) return;
-  setTabEnabled(row.key, !row.enabled);
+  const name = t('titlebar.' + row.key);
   // row.enabled 为切换前的状态：原显示 → 现隐藏，反之亦然
-  showHint(t(row.enabled ? 'setting.shortcuts.nav_row_hidden' : 'setting.shortcuts.nav_row_shown', { name: t('titlebar.' + row.key) }));
+  const ok = await setTabEnabled(row.key, !row.enabled);
+  if (!ok) {
+    showHint(t('setting.shortcuts.nav_save_failed', { name }), 'error');
+    return;
+  }
+  showHint(t(row.enabled ? 'setting.shortcuts.nav_row_hidden' : 'setting.shortcuts.nav_row_shown', { name }));
 }
 </script>
 
