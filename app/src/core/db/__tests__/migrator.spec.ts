@@ -116,4 +116,61 @@ describe('migrator', () => {
         expect(executes.some((c: RecordedCall) => c.sql.includes('CREATE TABLE clipboard_v18'))).toBe(false);
         expect(executes.some((c: RecordedCall) => c.sql === 'DROP TABLE clipboard')).toBe(false);
     });
+
+    it('clipboard 唯一约束漂移自愈：复合唯一（group_id+content）→ 按标准 DDL 重建恢复入库', async () => {
+        const { db, executes } = stubDb((sql) => {
+            // relaxClipboardTypeCheck 探测：已是放宽结构，跳过常规重建（聚焦约束漂移分支）
+            if (sql.includes('sqlite_master') && sql.includes("name IN ('clipboard', 'clipboard_v18')")) {
+                return [{ name: 'clipboard', sql: "CREATE TABLE clipboard (type TEXT DEFAULT 'text', html_content TEXT)" }];
+            }
+            if (sql.includes("PRAGMA index_list('clipboard')")) {
+                return [{ name: 'sqlite_autoindex_clipboard_1', unique: 1, origin: 'u' }];
+            }
+            if (sql.includes('PRAGMA index_info')) {
+                return [{ name: 'group_id' }, { name: 'content' }];
+            }
+            if (sql.includes("PRAGMA table_info('clipboard')")) {
+                // 漂移表含 group_id（外部实验列），标准 DDL 无此列
+                return [{ name: 'id' }, { name: 'content' }, { name: 'group_id' }];
+            }
+            if (sql.includes("PRAGMA table_info('clipboard_fix')")) {
+                return [{ name: 'id' }, { name: 'content' }, { name: 'created_at' }];
+            }
+            return [];
+        });
+
+        await freshRun(db);
+
+        // 重建四部曲：clipboard_fix 建表 → 共有列拷贝（group_id 不在共有列，同内容保最新）→ 换表 → 收尾
+        expect(executes.some((c: RecordedCall) => c.sql.includes('CREATE TABLE clipboard_fix'))).toBe(true);
+        const copy = executes.find((c: RecordedCall) => c.sql.includes('INSERT INTO clipboard_fix'));
+        expect(copy).toBeDefined();
+        expect(copy!.sql.includes('group_id')).toBe(false);
+        expect(copy!.sql.includes('MAX(id) FROM clipboard GROUP BY content')).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql === 'DROP TABLE clipboard')).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql === 'ALTER TABLE clipboard_fix RENAME TO clipboard')).toBe(true);
+        // 收尾：索引补齐 + 序列校正
+        expect(executes.some((c: RecordedCall) => c.sql.includes('CREATE INDEX IF NOT EXISTS idx_clip_updated'))).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql.includes('UPDATE sqlite_sequence SET seq'))).toBe(true);
+    });
+
+    it('clipboard 唯一约束已规范（UNIQUE(content)）：不触发重建', async () => {
+        const { db, executes } = stubDb((sql) => {
+            if (sql.includes('sqlite_master') && sql.includes("name IN ('clipboard', 'clipboard_v18')")) {
+                return [{ name: 'clipboard', sql: "CREATE TABLE clipboard (type TEXT DEFAULT 'text', html_content TEXT)" }];
+            }
+            if (sql.includes("PRAGMA index_list('clipboard')")) {
+                return [{ name: 'sqlite_autoindex_clipboard_1', unique: 1, origin: 'u' }];
+            }
+            if (sql.includes('PRAGMA index_info')) {
+                return [{ name: 'content' }];
+            }
+            return [];
+        });
+
+        await freshRun(db);
+
+        expect(executes.some((c: RecordedCall) => c.sql.includes('clipboard_fix'))).toBe(false);
+        expect(executes.some((c: RecordedCall) => c.sql === 'DROP TABLE clipboard')).toBe(false);
+    });
 });

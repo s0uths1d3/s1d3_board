@@ -54,6 +54,57 @@ async function finalizeClipboardRebuild(db: SqlDatabase) {
     } catch { /* sqlite_sequence 尚未创建（库内从无 AUTOINCREMENT 插入）：no-op */ }
 }
 
+/**
+ * clipboard 表唯一约束漂移自愈：仓储 upsert（saveClipboard）依赖 UNIQUE(content)
+ * 约束（INSERT ... ON CONFLICT(content) 单语句去重）。外部工具对库结构的实验性
+ * 改动可能把约束重建为 UNIQUE(group_id, content) 之类的复合唯一——约束与语句
+ * 不匹配时 INSERT 直接报错（ON CONFLICT clause does not match any UNIQUE
+ * constraint，非锁错误不重试），表现为剪贴板从此不再入库：系统剪贴板已更新、
+ * 灵动岛轮询照常提示"已复制"，但应用列表永远不刷新，故障被高度掩盖。
+ * 检测：存在唯一约束但列集 ≠ (content) → 按标准 DDL 重建（每内容保最新一行，
+ * 防拷贝撞唯一）；PRAGMA 无法判定（表缺失/桩环境返回空）则不动作。
+ */
+async function normalizeClipboardUnique(db: SqlDatabase): Promise<void> {
+    try {
+        const idx = await db.select<{ name: string; unique: number; origin: string }[]>(
+            "PRAGMA index_list('clipboard')"
+        );
+        if (!Array.isArray(idx) || idx.length === 0) return; // 无法判定：不动作
+        let contentUnique = false;
+        let sawUnique = false;
+        for (const i of idx) {
+            if (!i.unique) continue;
+            sawUnique = true;
+            const cols = await db.select<{ name: string }[]>(`PRAGMA index_info('${i.name}')`);
+            if (Array.isArray(cols) && cols.length === 1 && cols[0]?.name === 'content') {
+                contentUnique = true;
+            }
+        }
+        if (contentUnique || !sawUnique) return; // 规范结构 / 无唯一约束（罕见形态，不动）
+        console.warn('[db] clipboard 唯一约束非 UNIQUE(content)（外部改动漂移），按标准 DDL 重建以恢复入库');
+        await db.execute('DROP TABLE IF EXISTS clipboard_fix');
+        await db.execute(clipboardTableDdl('clipboard_fix'));
+        // 两表共有列拷贝，同内容多行（复合唯一下的合法形态）只保最新一行防撞唯一
+        const srcCols = await db.select<{ name: string }[]>("PRAGMA table_info('clipboard')");
+        const dstCols = await db.select<{ name: string }[]>("PRAGMA table_info('clipboard_fix')");
+        const shared = (dstCols ?? [])
+            .map(c => c.name)
+            .filter(n => (srcCols ?? []).some(s => s.name === n));
+        if (shared.length > 0) {
+            await db.execute(
+                `INSERT INTO clipboard_fix (${shared.join(', ')}) SELECT ${shared.join(', ')} FROM clipboard `
+                + 'WHERE id IN (SELECT MAX(id) FROM clipboard GROUP BY content)'
+            );
+        }
+        await db.execute('DROP TABLE clipboard');
+        await db.execute('ALTER TABLE clipboard_fix RENAME TO clipboard');
+        await finalizeClipboardRebuild(db);
+        console.info('[db] clipboard 表已按标准结构重建，入库功能恢复');
+    } catch (e) {
+        console.error('[db] clipboard 唯一约束自愈失败（下次启动重试）:', e);
+    }
+}
+
 async function relaxClipboardTypeCheck(db: SqlDatabase) {
     try {
         // 同时探测 clipboard 与 clipboard_v18：重建流程非原子（DDL 无法包事务——
@@ -102,6 +153,8 @@ async function relaxClipboardTypeCheck(db: SqlDatabase) {
 async function ensureFeatureColumns(db: SqlDatabase) {
     // type CHECK 放宽先行：重建 DDL 已含 html_content，避免重建后重复补列
     await relaxClipboardTypeCheck(db);
+    // 唯一约束漂移自愈（在补列前：标准 DDL 列集即权威，缺列随后由 wanted 循环兜底）
+    await normalizeClipboardUnique(db);
     // 兜底建表：app_usage / app_icons / clip_templates（方案）
     // ——防止旧二进制（无对应迁移）下前端查询/写入报 no such table
     try {
