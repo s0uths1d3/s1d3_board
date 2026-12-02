@@ -38,8 +38,8 @@ Ctrl+B 按下后的完整流程（两阶段上屏：按下瞬间弹岛，本地�
 
 | 开关（KV，默认开启） | 作用 | 关闭后 |
 |---|---|---|
-| `ai_keywords_enabled` | AI 提取关键词 + 要点 | 不索要 keywords/bullets；**本地切分被强制关闭并落库** |
-| `ai_summary_enabled` | AI 生成一句话总结（快捷方式仍为 Ctrl+B） | 不索要 summary |
+| `ai_keywords_enabled` | AI 提取关键词 | 不索要 keywords；**本地切分被强制关闭并落库** |
+| `ai_summary_enabled` | AI 生成要点 + 一句话总结（快捷方式仍为 Ctrl+B） | 不索要 bullets/summary |
 | `local_split_enabled` | Ctrl+B 前按分隔符/结构本地拆分 | 不拆分，整段作为单条；与 AI 结果并存展示 |
 
 - 互斥规则：`ai_keywords_enabled = '0'` 时 `local_split_enabled` 不允许为开启态——设置页开关置灰、切换关键字时同步落库为 `'0'`，运行时 `smartClip.resolveContext` 与设置页快照推送均按 `关键字 && 本地切分` 计算，双处兜底。
@@ -203,7 +203,7 @@ autoSplit 分层落点即判定结果，命中任一结构层即结构化：
 { "keywords": ["关键词"], "bullets": ["要点"], "summary": "一句话总结" }
 ```
 
-字段按开关模式裁剪（`both` 全字段 / `keywords` 不要 summary / `summary` 不要 keywords+bullets）。
+字段按开关模式裁剪（`both` 全字段 / `keywords` 仅关键词——要点属概括类产出归总结开关 / `summary` 不要 keywords）。
 
 | 规则 | 行为 |
 |---|---|

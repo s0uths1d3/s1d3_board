@@ -44,18 +44,18 @@ describe('按开关模式裁剪 AI 产出', () => {
         });
     });
 
-    it('keywords：丢弃总结字段', () => {
+    it('keywords：丢弃要点与总结字段（要点归「AI 总结」开关——关闭总结不再出现要点卡）', () => {
         expect(parseAnalysisOutput(raw, 'keywords', 16)).toEqual({
             keywords: ['甲', '乙'],
-            bullets: ['要点一'],
+            bullets: [],
             summary: '',
         });
     });
 
-    it('summary：只保留总结字段', () => {
+    it('summary：保留要点与总结，丢弃关键词', () => {
         expect(parseAnalysisOutput(raw, 'summary', 16)).toEqual({
             keywords: [],
-            bullets: [],
+            bullets: ['要点一'],
             summary: '一句总结',
         });
     });
