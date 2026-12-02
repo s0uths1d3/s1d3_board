@@ -303,7 +303,7 @@ class DatabaseService {
     public async insertClipHabit(h: {
         contentHash: string;
         extractorId: string;
-        action: 'paste' | 'pin';
+        action: 'paste' | 'pin' | 'copy';
         segmentText: string;
     }): Promise<void> {
         await this.ensureDbInitialized();

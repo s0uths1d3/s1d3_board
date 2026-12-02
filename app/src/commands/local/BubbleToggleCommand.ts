@@ -291,6 +291,7 @@ async function openRing(contentOverride?: string): Promise<void> {
     ring!.unlisteners.push(un);
   };
   await on('ring:paste-req', (p) => void pasteRing(p));
+  await on('ring:copy-req', (p) => void copyRing(p));
   await on('ring:close', () => void closeRing());
   await on('ring:habit', (p) => recordHabit(p));
   if (!epochAlive(ts)) return;
@@ -390,6 +391,29 @@ async function pasteRing(req: RingIntent): Promise<void> {
   }
   void recordPaste(text, extractorId).catch(() => {});
   if (extractorId === 'ai-analysis') void recordAiAdoption().catch(() => {});
+}
+
+/** 加入剪贴板（Enter）：仅写剪贴板——不关环、不模拟粘贴、不抑制复制提示。
+ *  写入走正常剪贴板监听链路（灵动岛"已复制"提示 + 入库计数照常发生），
+ *  另落一条 copy 习惯记录（与 paste/pin 同为提取器偏好信号） */
+async function copyRing(req: RingIntent): Promise<void> {
+  const text = String(req?.text ?? '');
+  if (!text) return;
+  const extractorId = String(req?.extractorId ?? '');
+  const contentHash = String(req?.contentHash ?? '');
+  try {
+    await writeText(text);
+  } catch {
+    return;
+  }
+  if (contentHash) {
+    void dbService.insertClipHabit({
+      contentHash,
+      extractorId,
+      action: 'copy',
+      segmentText: text.slice(0, 200),
+    }).catch(() => {});
+  }
 }
 
 /** 钉住习惯记录（钉住也是一次强偏好信号；AI 产出被采纳记分子） */

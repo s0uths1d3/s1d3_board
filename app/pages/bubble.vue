@@ -473,6 +473,10 @@ function closePin(): void {
 function onRingPaste(seg: RingSegment): void {
   void emit('ring:paste-req', { text: seg.text, extractorId: seg.extractorId, contentHash: ringContentHash.value });
 }
+/** Enter 加入剪贴板（不模拟粘贴、不关环）：走 ring:copy-req 由管理器只写剪贴板 */
+function onRingCopy(seg: RingSegment): void {
+  void emit('ring:copy-req', { text: seg.text, extractorId: seg.extractorId, contentHash: ringContentHash.value });
+}
 /** 环盘分段落地分发（转待办/存便签）：复用岛快捷动作事件由主窗口落库，转发后关环 */
 function onRingDispatch(p: { action: 'todo' | 'note'; segment: RingSegment }): void {
   if (!isTauri() || !p.segment.text) return;
@@ -737,6 +741,7 @@ onBeforeUnmount(() => {
                :content-hash="ringContentHash"
                :ai-pending="ringAiPending"
                @paste="onRingPaste"
+               @copy="onRingCopy"
                @pin="pinRingSegment"
                @dispatch="onRingDispatch"
                @close="onRingClose" />

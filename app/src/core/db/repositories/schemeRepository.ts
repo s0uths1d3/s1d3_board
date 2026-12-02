@@ -14,7 +14,7 @@ export interface SchemeRepository {
     saveClipScheme(scheme: ClipScheme): Promise<void>;
     deleteClipScheme(id: string): Promise<void>;
     /** 记录一次强信号用户动作（paste / pin），顺带裁剪只保留最近 500 条 */
-    insertClipHabit(h: { contentHash: string; extractorId: string; action: 'paste' | 'pin'; segmentText: string }): Promise<void>;
+    insertClipHabit(h: { contentHash: string; extractorId: string; action: 'paste' | 'pin' | 'copy'; segmentText: string }): Promise<void>;
     /** 偏好摘要：最近 100 次 paste 中，各提取器产出被粘贴的次数（降序 Top5） */
     fetchHabitDigest(): Promise<Array<{ extractorId: string; count: number }>>;
     /** 读取 AI 结果缓存：窗口期内命中返回输出，过期/不存在返回 null（windowSec = 0 表示每次重新生成） */
@@ -96,7 +96,7 @@ export function createSchemeRepository({ conn }: { conn: DatabaseConnection }): 
         async insertClipHabit(h: {
             contentHash: string;
             extractorId: string;
-            action: 'paste' | 'pin';
+            action: 'paste' | 'pin' | 'copy';
             segmentText: string;
         }): Promise<void> {
             const db = await conn.ready();

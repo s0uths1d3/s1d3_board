@@ -23,6 +23,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   paste: [segment: RingSegment];
+  /** 加入剪贴板（Enter）：仅写剪贴板，不模拟粘贴 */
+  copy: [segment: RingSegment];
   pin: [segment: RingSegment];
   /** 落地分发（转待办/存便签）：气泡卡片发起，附片段向上转发 */
   dispatch: [payload: { action: 'todo' | 'note'; segment: RingSegment }];
@@ -114,6 +116,11 @@ function pasteSelected(): void {
   const seg = props.segments[selected.value];
   if (seg) emit('paste', seg);
 }
+/** Enter：选中片段加入剪贴板（不模拟粘贴、不关环，可继续浏览环盘） */
+function copySelected(): void {
+  const seg = props.segments[selected.value];
+  if (seg) emit('copy', seg);
+}
 
 // ===== 键盘导航（overlay 持有系统焦点，是环形系统的唯一键盘入口） =====
 
@@ -155,7 +162,7 @@ function onKeydown(e: KeyboardEvent): void {
       break;
     case 'Enter':
       e.preventDefault();
-      pasteSelected();
+      copySelected();
       break;
     case 'PageUp':
       e.preventDefault();
