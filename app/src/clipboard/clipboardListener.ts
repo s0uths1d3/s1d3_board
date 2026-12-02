@@ -222,3 +222,24 @@ export async function stopClipboardListener(): Promise<void> {
         try { off?.(); } catch { /* 反挂失败不阻断其余收尾 */ }
     }
 }
+
+/**
+ * 显式文本落库（绕过系统剪贴板 watcher）：环盘 Enter 复制等"本应用主动写剪贴板"的场景，
+ * 插件 watcher 对自写内容的触发时机不可靠（不同平台可能过滤自身写入，导致复制了却不入库），
+ * 显式落库保证"复制即入库 + 列表实时刷新"。与 watcher 触发的 saveClipboard 由
+ * ON CONFLICT(content) 幂等去重：双触发时同内容不重复建行，计数双发由抑制窗口压为 +0。
+ * 隐私/敏感/忽略名单检查与 watcher 回调同口径。
+ */
+export async function saveClipboardTextExplicit(text: string): Promise<void> {
+    if (!text) return;
+    if (isPrivacyPaused()) return;
+    if (isSensitiveFilterEnabled() && isSensitiveText(text)) {
+        bus.emit('island:notice', 'clip.sensitive_blocked');
+        return;
+    }
+    const sourceApp = await queryForegroundApp();
+    if (isIgnoredApp(sourceApp)) return;
+    await repo.saveClipboard(text, 'text', sourceApp);
+    // 写库成功后通知前端列表立即刷新（与 watcher 回调同款事件驱动）
+    bus.emit('clipboard:changed');
+}

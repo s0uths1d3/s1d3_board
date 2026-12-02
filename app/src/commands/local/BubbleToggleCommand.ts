@@ -5,6 +5,7 @@ import { listen, emit, emitTo, type UnlistenFn } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { writeText } from 'tauri-plugin-clipboard-api';
 import { register as registerGlobalShortcut, unregister as unregisterGlobalShortcut } from '@tauri-apps/plugin-global-shortcut';
+import { saveClipboardTextExplicit, suppressUseCountBump } from '../../clipboard/clipboardListener';
 import { parseClipItem } from '../../smart-clip/smartClip';
 import { describeClipboardReadError, pickSelectedRingContent, resolveClipboardSource } from '../../smart-clip/clipboardSource';
 import { planAnalysis, type AnalysisOutcome, type AnalysisPlan } from '../../smart-clip/analysis';
@@ -444,22 +445,37 @@ async function armPendingPaste(): Promise<void> {
   pasteArmTimer = setTimeout(() => void disarmPendingPaste(), PASTE_ARM_TIMEOUT_MS);
 }
 
-/** 加入剪贴板（Enter）：立即关闭环盘 + 写剪贴板，并武装一次"回车粘贴"接力。
- *  写入走正常剪贴板监听链路（灵动岛"已复制"提示自动弹出并消失 + 入库计数照常），
- *  另落一条 copy 习惯记录（与 paste/pin 同为提取器偏好信号） */
+/** 加入剪贴板（Enter）：立即关闭环盘 + 写剪贴板 + 显式落库，并武装一次"回车粘贴"接力。
+ *  写剪贴板失败自动重试一次（环关闭瞬间剪贴板可能被短暂占用）；显式落库不依赖
+ *  插件 watcher 的自写触发（自写可能被过滤导致"复制了却不出现在剪贴板列表"），
+ *  与 watcher 双触发的重复计数由抑制窗口压为 +0。 */
 async function copyRing(req: RingIntent): Promise<void> {
   const text = String(req?.text ?? '');
   if (!text) return;
   const extractorId = String(req?.extractorId ?? '');
   const contentHash = String(req?.contentHash ?? '');
+  const { t } = useI18n();
   // 需求：触发总结操作后，当前总结展示窗口立即自动关闭
   await closeRing();
-  try {
-    await writeText(text);
-  } catch {
+  let written = false;
+  for (let attempt = 0; attempt < 2 && !written; attempt++) {
+    try {
+      await writeText(text);
+      written = true;
+    } catch {
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 120)); // 短暂退避后重试
+    }
+  }
+  if (!written) {
+    notifyIsland({ kind: 'error', text: t('bubble.copy_failed') });
     return;
   }
+  // 复制即入库 + 列表实时刷新：显式落库不赌 watcher 是否触发自写事件；
+  // 抑制窗口内的二次 saveClipboard（watcher 也触发时）计数压为 +0 不双计
+  suppressUseCountBump(1200);
+  void saveClipboardTextExplicit(text).catch((e) => console.error('[ring] 显式落库失败:', e));
   // 需求：剪贴板悬浮提示（灵动岛）随内容更新自动弹出并按停留时长自动消失
+  // （saveClipboard 内 island:copy 派发 → 弹"已复制"，与显式落库同串去重不重复弹）
   void armPendingPaste();
   if (contentHash) {
     void dbService.insertClipHabit({
