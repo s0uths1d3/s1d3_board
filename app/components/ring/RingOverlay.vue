@@ -129,29 +129,29 @@ function onKeydown(e: KeyboardEvent): void {
       e.preventDefault();
       if (e.repeat) break; // OS 键盘自动重复全部丢弃：长按节拍由自研定时器驱动
       if (e.shiftKey) { stopArrowRepeat(); switchPage(-1); break; }
-      navSpatial('left');
-      startArrowRepeat('ArrowLeft');
+      navCircular(-1);
+      startArrowRepeat('ArrowLeft', () => navCircular(-1));
       break;
     case 'ArrowUp':
       e.preventDefault();
       if (e.repeat) break;
       if (e.shiftKey) { stopArrowRepeat(); switchPage(-1); break; }
       navSpatial('up');
-      startArrowRepeat('ArrowUp');
+      startArrowRepeat('ArrowUp', () => navSpatial('up'));
       break;
     case 'ArrowRight':
       e.preventDefault();
       if (e.repeat) break;
       if (e.shiftKey) { stopArrowRepeat(); switchPage(1); break; }
-      navSpatial('right');
-      startArrowRepeat('ArrowRight');
+      navCircular(1);
+      startArrowRepeat('ArrowRight', () => navCircular(1));
       break;
     case 'ArrowDown':
       e.preventDefault();
       if (e.repeat) break;
       if (e.shiftKey) { stopArrowRepeat(); switchPage(1); break; }
       navSpatial('down');
-      startArrowRepeat('ArrowDown');
+      startArrowRepeat('ArrowDown', () => navSpatial('down'));
       break;
     case 'Enter':
       e.preventDefault();
@@ -190,6 +190,7 @@ const REPEAT_INTERVAL = 180; // 循环节拍间隔（ms）：远慢于 OS 键盘
 
 type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 let repeatKey: ArrowKey | null = null;
+let repeatStep: (() => void) | null = null;
 let repeatDelayTimer: ReturnType<typeof setTimeout> | null = null;
 let repeatIntervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -197,18 +198,16 @@ function stopArrowRepeat(): void {
   if (repeatDelayTimer) { clearTimeout(repeatDelayTimer); repeatDelayTimer = null; }
   if (repeatIntervalId) { clearInterval(repeatIntervalId); repeatIntervalId = null; }
   repeatKey = null;
+  repeatStep = null;
 }
 
-function startArrowRepeat(key: ArrowKey): void {
+function startArrowRepeat(key: ArrowKey, step: () => void): void {
   stopArrowRepeat();
   repeatKey = key;
+  repeatStep = step;
   repeatDelayTimer = setTimeout(() => {
-    repeatIntervalId = setInterval(() => navSpatial(dirOfArrow(key)), REPEAT_INTERVAL);
+    repeatIntervalId = setInterval(() => repeatStep?.(), REPEAT_INTERVAL);
   }, HOLD_DELAY);
-}
-
-function dirOfArrow(key: ArrowKey): NavDir {
-  return key === 'ArrowLeft' ? 'left' : key === 'ArrowRight' ? 'right' : key === 'ArrowUp' ? 'up' : 'down';
 }
 
 /** 松开正在长按的方向键即停止循环（松开其它键不影响） */
@@ -221,10 +220,10 @@ type NavDir = 'up' | 'down' | 'left' | 'right';
 interface NavCell { index: number; x: number; y: number }
 
 /**
- * 方向键空间导航（←↑/→↓）：当前页槽位偏移按符号划分为 3×3 行/列带。
- * ↑↓ 同列带内取最近；←→ 同行带内取相邻，行首/行尾越界折转到**不同行带**中
- * 距离最近的上/下方气泡（同行带不算上/下方，顶/底行越界原地不动）。
- * 全程仅在当前页槽位间移动（翻页交给 PgUp/PgDn）。
+ * 方向键空间导航（仅 ↑/↓，跳到"对面"气泡）：当前页槽位偏移按符号划分为 3×3 行/列带。
+ * ↑↓ 同列带内取最近（列带内无候选时跨带取最近，顶/底越界原地不动）。
+ * ←→ 不走空间导航：改为环形导航 navCircular（逆/顺时针循环，扫到边缘不再弹跳）。
+ * 全程仅在当前页槽位间移动（翻页交给 PgUp/PgDn / Shift+方向键）。
  */
 function navSpatial(dir: NavDir): void {
   const count = visible.value.length;
@@ -255,6 +254,32 @@ function navSpatial(dir: NavDir): void {
     }
   }
   if (target) selectIndex(target.index);
+}
+
+/**
+ * 槽位的顺时针角度序：槽位表本身不是环形顺序（0 上 / 1 下 / 2 左 / 3 右 / 4-7 四角），
+ * 按屏幕坐标 atan2(y, x)（y 向下，角度增 = 顺时针，起点正右方）排序得到绕环顺序。
+ */
+const clockwiseOrder = computed<number[]>(() => {
+  const angleOf = (i: number): number => {
+    const off = SLOT_OFFSETS[i] ?? { x: 0, y: -1 };
+    return Math.atan2(off.y, off.x);
+  };
+  return visible.value.map((_, i) => i).sort((a, b) => angleOf(a) - angleOf(b));
+});
+
+/**
+ * 环形导航（← 逆时针 / → 顺时针）：沿椭圆按角度序移动一格并回绕，
+ * 长按可连续绕环扫过全部气泡，不再出现空间导航扫到边缘后原地弹跳"卡死"。
+ */
+function navCircular(dir: 1 | -1): void {
+  const count = visible.value.length;
+  if (count === 0) return;
+  const order = clockwiseOrder.value;
+  const pos = order.findIndex((slotIdx) => pageStart.value + slotIdx === selected.value);
+  const cur = pos < 0 ? 0 : pos;
+  const nextSlot = order[(cur + dir + count) % count];
+  if (nextSlot != null) selectIndex(pageStart.value + nextSlot);
 }
 </script>
 
