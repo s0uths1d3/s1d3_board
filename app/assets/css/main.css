@@ -297,7 +297,7 @@ body::after {
      - 移出沿同一条 transition 回落，无断层/跳变；变体语义见各条注释 */
   .ico,
   .ico-self {
-    /* 覆盖 transform 与四个独立变换属性（Tailwind v4 的 rotate-*/scale-* 走独立属性），
+    /* 覆盖 transform 与四个独立变换属性（Tailwind v4 的 rotate、scale 等走独立属性），
        确保既有 rotate-180 展开态与 hover 变体都能平滑过渡 */
     transition: transform 0.25s ease-in-out, rotate 0.25s ease-in-out, translate 0.25s ease-in-out, scale 0.25s ease-in-out, opacity 0.25s ease-in-out;
   }
