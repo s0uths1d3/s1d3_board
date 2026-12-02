@@ -173,4 +173,51 @@ describe('migrator', () => {
         expect(executes.some((c: RecordedCall) => c.sql.includes('clipboard_fix'))).toBe(false);
         expect(executes.some((c: RecordedCall) => c.sql === 'DROP TABLE clipboard')).toBe(false);
     });
+
+    it('clipboard_fix 残留自愈：重建中断后数据滞留 → 合并回 clipboard（复现"列表被清空"场景）', async () => {
+        const { db, executes } = stubDb((sql) => {
+            // relaxClipboardTypeCheck 探测返回空 → 兜底建出空 clipboard（复现中断后下次启动的形态）
+            if (sql.includes("name = 'clipboard_fix'")) {
+                return [{ name: 'clipboard_fix' }];
+            }
+            if (sql.includes("PRAGMA index_list('clipboard')")) {
+                return [{ name: 'sqlite_autoindex_clipboard_1', unique: 1, origin: 'u' }];
+            }
+            if (sql.includes('PRAGMA index_info')) {
+                return [{ name: 'content' }];
+            }
+            if (sql.includes("PRAGMA table_info('clipboard_fix')")) {
+                return [{ name: 'id' }, { name: 'content' }, { name: 'updated_at' }];
+            }
+            if (sql.includes("PRAGMA table_info('clipboard')")) {
+                return [{ name: 'id' }, { name: 'content' }, { name: 'created_at' }, { name: 'updated_at' }];
+            }
+            return [];
+        });
+
+        await freshRun(db);
+
+        // 残留合并：共有列拷贝（OR IGNORE 防撞新表已有行），随后清理残留表
+        const merge = executes.find((c: RecordedCall) => c.sql.includes('INSERT OR IGNORE INTO clipboard'));
+        expect(merge).toBeDefined();
+        expect(merge!.sql.includes('FROM clipboard_fix')).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql === 'DROP TABLE IF EXISTS clipboard_fix')).toBe(true);
+        // clipboard 本体未被动过（不重建），仅收尾索引/序列
+        expect(executes.some((c: RecordedCall) => c.sql === 'DROP TABLE clipboard')).toBe(false);
+        expect(executes.some((c: RecordedCall) => c.sql.includes('CREATE INDEX IF NOT EXISTS idx_clip_updated'))).toBe(true);
+    });
+
+    it('无 clipboard_fix 残留：不执行合并（常规路径零开销）', async () => {
+        const { db, executes } = stubDb((sql) => {
+            if (sql.includes('sqlite_master') && sql.includes("name IN ('clipboard', 'clipboard_v18')")) {
+                return [{ name: 'clipboard', sql: "CREATE TABLE clipboard (type TEXT DEFAULT 'text', html_content TEXT)" }];
+            }
+            return [];
+        });
+
+        await freshRun(db);
+
+        expect(executes.some((c: RecordedCall) => c.sql.includes('INSERT OR IGNORE INTO clipboard'))).toBe(false);
+        expect(executes.some((c: RecordedCall) => c.sql.includes('clipboard_fix'))).toBe(false);
+    });
 });

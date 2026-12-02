@@ -64,8 +64,46 @@ async function finalizeClipboardRebuild(db: SqlDatabase) {
  * 检测：存在唯一约束但列集 ≠ (content) → 按标准 DDL 重建（每内容保最新一行，
  * 防拷贝撞唯一）；PRAGMA 无法判定（表缺失/桩环境返回空）则不动作。
  */
+/**
+ * clipboard_fix 残留自愈：漂移重建非原子（DDL 无法包事务），在 DROP clipboard 之后、
+ * RENAME 之前被中断（应用被杀/锁竞争）会把全量数据滞留在 clipboard_fix；而下次启动的
+ * 空表兜底（relaxClipboardTypeCheck 自愈二）会先建出空 clipboard，表现为剪贴板列表
+ * "被清空"。启动时检测残留表并合并回 clipboard（OR IGNORE 防撞新表已有行/同 id 行），
+ * 任何中断阶段都能收敛；clipboard 不存在（兜底建表也未完成）则直接把残留表改名顶上。
+ */
+async function salvageClipboardFixLeftover(db: SqlDatabase): Promise<void> {
+    const found = await db.select<{ name: string }[]>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'clipboard_fix'"
+    );
+    if (!Array.isArray(found) || found.length === 0) return;
+    console.warn('[db] 检测到 clipboard_fix 残留（上次重建中断），合并数据回 clipboard');
+    const srcCols = await db.select<{ name: string }[]>("PRAGMA table_info('clipboard_fix')");
+    const dstCols = await db.select<{ name: string }[]>("PRAGMA table_info('clipboard')");
+    if (!Array.isArray(dstCols) || dstCols.length === 0) {
+        // clipboard 本体缺失：残留表即全量数据，改名顶上（此形态 relax 自愈一/二都覆盖不到）
+        await db.execute('DROP TABLE IF EXISTS clipboard');
+        await db.execute('ALTER TABLE clipboard_fix RENAME TO clipboard');
+        await finalizeClipboardRebuild(db);
+        console.info('[db] clipboard 缺失，已由 clipboard_fix 残留恢复');
+        return;
+    }
+    const shared = (dstCols ?? [])
+        .map(c => c.name)
+        .filter(n => (srcCols ?? []).some(s => s.name === n));
+    if (shared.length > 0) {
+        await db.execute(
+            `INSERT OR IGNORE INTO clipboard (${shared.join(', ')}) SELECT ${shared.join(', ')} FROM clipboard_fix`
+        );
+    }
+    await db.execute('DROP TABLE IF EXISTS clipboard_fix');
+    await finalizeClipboardRebuild(db);
+    console.info('[db] clipboard_fix 残留数据已合并回 clipboard');
+}
+
 async function normalizeClipboardUnique(db: SqlDatabase): Promise<void> {
     try {
+        // 残留自愈先行：重建中断的数据救援优先于漂移检测（clipboard 可能刚被兜底建为空表）
+        await salvageClipboardFixLeftover(db);
         const idx = await db.select<{ name: string; unique: number; origin: string }[]>(
             "PRAGMA index_list('clipboard')"
         );
