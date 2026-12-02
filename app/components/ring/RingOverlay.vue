@@ -127,18 +127,22 @@ function onKeydown(e: KeyboardEvent): void {
   switch (e.key) {
     case 'ArrowLeft':
       e.preventDefault();
+      if (e.shiftKey) { switchPage(-1); break; }
       navSpatial('left');
       break;
     case 'ArrowUp':
       e.preventDefault();
+      if (e.shiftKey) { switchPage(-1); break; }
       navSpatial('up');
       break;
     case 'ArrowRight':
       e.preventDefault();
+      if (e.shiftKey) { switchPage(1); break; }
       navSpatial('right');
       break;
     case 'ArrowDown':
       e.preventDefault();
+      if (e.shiftKey) { switchPage(1); break; }
       navSpatial('down');
       break;
     case 'Enter':
