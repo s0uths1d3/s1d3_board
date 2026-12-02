@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useI18n } from '~/composables/useI18n';
 import type { RingSegment } from '~/src/smart-clip/ringSegments';
 import RingBubbleCard from './RingBubbleCard.vue';
 import RingHub from './RingHub.vue';
@@ -28,6 +29,8 @@ const emit = defineEmits<{
   dispatch: [payload: { action: 'todo' | 'note'; segment: RingSegment }];
   close: [];
 }>();
+
+const { t } = useI18n();
 
 // ===== 环几何 =====
 
@@ -76,6 +79,16 @@ function slotStyle(i: number): Record<string, string> {
   return {
     left: `${geo.value.halfW + off.x * geo.value.rx * diag}px`,
     top: `${geo.value.halfH + off.y * geo.value.ry * diag}px`,
+  };
+}
+
+/** 槽位中心坐标（牵引虚线终点：SVG line 需要 数值而非样式串） */
+function slotPoint(i: number): { x: number; y: number } {
+  const off = SLOT_OFFSETS[i] ?? { x: 0, y: -1 };
+  const diag = i >= 4 ? DIAGONAL_SCALE : 1;
+  return {
+    x: geo.value.halfW + off.x * geo.value.rx * diag,
+    y: geo.value.halfH + off.y * geo.value.ry * diag,
   };
 }
 
@@ -205,7 +218,10 @@ function navSpatial(dir: NavDir): void {
 
 <template>
   <div class="relative h-screen w-screen cursor-default select-none overflow-hidden" @click="emit('close')">
-    <!-- 轨道虚线椭圆（纯装饰） -->
+    <!-- 背景：轻压暗 + 点阵纹理（对齐品牌演示视频的画布感；颜色随主题 token 派生） -->
+    <div class="ring-backdrop pointer-events-none absolute inset-0" />
+
+    <!-- 轨道虚线椭圆（内外双环，纯装饰） -->
     <svg class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
       <ellipse
           :cx="geo.halfW"
@@ -216,6 +232,26 @@ function navSpatial(dir: NavDir): void {
           stroke="rgb(var(--c-gold) / 0.15)"
           stroke-width="1"
           stroke-dasharray="3 7" />
+      <ellipse
+          :cx="geo.halfW"
+          :cy="geo.halfH"
+          :rx="geo.rx * 0.55"
+          :ry="geo.ry * 0.55"
+          fill="none"
+          stroke="rgb(var(--c-gold) / 0.10)"
+          stroke-width="1"
+          stroke-dasharray="3 7" />
+      <!-- 牵引虚线：环心 → 各卫星卡（选中项高亮为金色实线，呼应"当前项"指向） -->
+      <line
+          v-for="(seg, i) in visible"
+          :key="`lead-${pageStart + i}`"
+          :x1="geo.halfW"
+          :y1="geo.halfH"
+          :x2="slotPoint(i).x"
+          :y2="slotPoint(i).y"
+          :stroke="pageStart + i === selected ? 'rgb(var(--c-gold) / 0.85)' : 'rgb(var(--c-ink-faint) / 0.30)'"
+          :stroke-width="pageStart + i === selected ? 1.5 : 1"
+          :stroke-dasharray="pageStart + i === selected ? 'none' : '3 6'" />
     </svg>
 
     <!-- 中心光晕（纯装饰） -->
@@ -257,6 +293,37 @@ function navSpatial(dir: NavDir): void {
           @page-nav="switchPage"
           @close="emit('close')" />
     </div>
+
+    <!-- 左下能力徽标：两条产出链路的品牌说明（对齐演示视频） -->
+    <div class="pointer-events-none absolute bottom-4 left-4 flex flex-col items-start gap-2">
+      <span class="legend-chip">
+        <span class="legend-num">1</span>{{ t('bubble.legend_split') }}
+      </span>
+      <span class="legend-chip">
+        <span class="legend-num">2</span>{{ t('bubble.legend_ai') }}
+      </span>
+    </div>
+
+    <!-- 右下键位提示：Enter 粘贴 / 方向键导航（键帽样式，纯提示不可点） -->
+    <div class="pointer-events-none absolute bottom-4 right-4 flex items-end gap-3">
+      <div
+          class="flex h-10 min-w-[4.25rem] items-center justify-center gap-1 rounded-lg border border-line bg-surface/90 px-2 shadow-soft backdrop-blur-md"
+          :title="t('bubble.key_paste_tip')">
+        <span class="text-xs font-semibold text-ink">Enter</span>
+        <svg class="h-3 w-3 text-ink-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 6v7a2 2 0 0 1-2 2H6" />
+          <path d="m9 12-4 3 4 3" />
+        </svg>
+      </div>
+      <div class="flex flex-col items-center gap-1" :title="t('bubble.key_nav_tip')">
+        <span class="keycap"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6" /></svg></span>
+        <span class="flex gap-1">
+          <span class="keycap"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg></span>
+          <span class="keycap"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+          <span class="keycap"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></span>
+        </span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -264,5 +331,55 @@ function navSpatial(dir: NavDir): void {
 /* left/top 指向槽位中心点，wrapper 反向偏移自身尺寸的一半 */
 .ring-slot {
   transform: translate(-50%, -50%);
+}
+
+/* 背景：轻压暗（保环外点击关闭语义）+ 主题色点阵，营造品牌演示的"画布"质感 */
+.ring-backdrop {
+  background-color: rgb(var(--c-shadow) / 0.30);
+  background-image: radial-gradient(rgb(var(--c-gold) / 0.12) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+
+/* 左下能力徽标（品牌说明，非交互） */
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid rgb(var(--c-line));
+  background: rgb(var(--c-surface) / 0.82);
+  backdrop-filter: blur(12px);
+  border-radius: 9999px;
+  padding: 0.25rem 0.75rem 0.25rem 0.3rem;
+  font-size: 11px;
+  line-height: 1.2;
+  color: rgb(var(--c-ink-soft));
+  box-shadow: 0 4px 16px rgb(var(--c-shadow) / 0.14);
+}
+.legend-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: rgb(var(--c-gold) / 0.18);
+  color: rgb(var(--c-gold));
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* 右下键帽：微立体（下沿厚阴影），与卡片面同源 */
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(var(--c-line));
+  background: rgb(var(--c-surface) / 0.90);
+  color: rgb(var(--c-ink-soft));
+  box-shadow: 0 2px 0 rgb(var(--c-shadow) / 0.18), 0 4px 12px rgb(var(--c-shadow) / 0.12);
 }
 </style>

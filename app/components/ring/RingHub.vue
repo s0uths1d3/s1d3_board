@@ -36,7 +36,7 @@ onMounted(() => {
 
 <template>
   <div
-      class="hub-card flex w-60 flex-col gap-1.5 rounded-2xl border border-accent bg-surface/95 px-3 py-2.5 shadow-float backdrop-blur-md"
+      class="hub-card flex w-64 flex-col gap-1.5 rounded-2xl border border-accent bg-surface/95 px-3 py-2.5 shadow-float backdrop-blur-md"
       :class="entered ? 'ring-hub-in' : 'ring-hub-pre'">
 
     <div class="hub-source relative min-h-0 overflow-y-auto rounded-lg bg-secondary/60 px-2 py-1"

@@ -53,6 +53,14 @@ const kindBgClass = computed(() => {
   return 'ring-bg-summary';
 });
 
+/** 徽标小图标 path（对齐品牌演示视频：每类产出一张图标 + 标签的左上徽标） */
+const badgeIcon = computed(() => {
+  if (aiKind.value === 'keyword') return 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z';
+  if (aiKind.value === 'bullet') return 'M13 2 3 14h7l-1 8 10-12h-7l1-8z';
+  if (aiKind.value === 'summary') return 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z';
+  return 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2';
+});
+
 // 入场：挂载即播（卡片只在有片段时挂载，AI 补位/翻页重挂自然重播）；
 // 双 rAF 保证首帧即动，且窗口 hidden 期间 WebView2 节流 rAF，动画不会提前跑完
 const entered = ref(false);
@@ -100,15 +108,18 @@ function onPointerMove(e: PointerEvent): void {
           pulse ? 'ring-sel-pulse' : '',
         ]">
       <div class="flex shrink-0 items-center justify-between px-2.5 pt-1.5">
+        <!-- 左上类型徽标：图标 + 标签（对齐品牌演示视频的卡片语言） -->
         <span
-            class="text-[13px] font-thin leading-none tabular-nums"
-            :class="selected ? 'text-gold' : 'text-ink-faint/80'">{{ num }}</span>
+            class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] leading-3"
+            :class="isAi
+              ? 'bg-gold/15 font-semibold text-gold'
+              : 'border border-line/80 bg-surface-field/60 font-medium text-ink-faint'">
+          <svg class="h-2.5 w-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path :d="badgeIcon" />
+          </svg>
+          {{ badgeLabel }}
+        </span>
         <div class="flex items-center gap-1">
-          <span
-              class="rounded px-1 text-[9px] leading-3"
-              :class="isAi
-                ? 'bg-gold/15 font-semibold text-gold'
-                : 'border border-line/80 bg-surface-field/60 font-medium text-ink-faint'">{{ badgeLabel }}</span>
           <button
               type="button"
               class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-gold/10 hover:text-gold group-hover:opacity-100 active:scale-90"
@@ -143,6 +154,10 @@ function onPointerMove(e: PointerEvent): void {
         </div>
       </div>
       <p class="min-h-0 flex-1 overflow-hidden px-2.5 pb-2 pt-1 text-[11px] leading-relaxed break-words whitespace-pre-wrap text-ink">{{ segment.text }}</p>
+      <!-- 右下角全局序号：与环心"N / 总数"呼应，空间导航时的位置参照（弱化展示） -->
+      <span
+          class="absolute bottom-1.5 right-2 text-[9px] font-thin leading-none tabular-nums"
+          :class="selected ? 'text-gold/90' : 'text-ink-faint/50'">{{ num }}</span>
       <!-- AI 总结必须附带总结标准：依据 / 维度 / 规范三要素，与正文同卡常驻可查 -->
       <p
           v-if="aiKind === 'summary'"
