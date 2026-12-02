@@ -21,7 +21,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  nav: [delta: number];
   pageNav: [delta: number];
   close: [];
 }>();
@@ -61,24 +60,8 @@ onMounted(() => {
       <span class="text-[10px] leading-none text-gold">{{ t('bubble.parsing') }}</span>
     </div>
 
-    <div v-if="total > 0" class="flex shrink-0 items-center justify-center gap-3 pt-0.5">
-      <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 ease-soft hover:border-gold hover:text-gold hover:shadow-xs disabled:pointer-events-none disabled:opacity-30 active:scale-90"
-          :title="t('bubble.prev')"
-          :disabled="total === 0"
-          @click="emit('nav', -1)">
-        <svg class="ico ico-arrow-l h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
-      </button>
+    <div v-if="total > 0" class="flex shrink-0 items-center justify-center pt-0.5">
       <span class="min-w-[3.5rem] text-center text-[11px] font-medium tabular-nums text-ink-soft">{{ selected + 1 }} / {{ total }}</span>
-      <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 ease-soft hover:border-gold hover:text-gold hover:shadow-xs disabled:pointer-events-none disabled:opacity-30 active:scale-90"
-          :title="t('bubble.next')"
-          :disabled="total === 0"
-          @click="emit('nav', 1)">
-        <svg class="ico ico-arrow-r h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-      </button>
     </div>
 
     <div v-if="pages > 1" class="flex shrink-0 items-center justify-center gap-1.5">

@@ -1026,10 +1026,6 @@ badge_ai_keyword = "Keyword"
 badge_ai_bullet = "AI key point"
 badge_ai_summary = "AI summary"
 summary_standard = "Basis: source keywords · Focus: core meaning · Rule: one sentence, ≤60 chars, no extrapolation"
-legend_split = "Local split · zero AI cost"
-legend_ai = "AI assist · dual output per call"
-key_paste_tip = "Enter to paste selected"
-key_nav_tip = "Arrows to navigate · PgUp/PgDn to page"
 
 [island]
 copied = "Copied"

@@ -158,11 +158,6 @@ function onPointerMove(e: PointerEvent): void {
       <span
           class="absolute bottom-1.5 right-2 text-[9px] font-thin leading-none tabular-nums"
           :class="selected ? 'text-gold/90' : 'text-ink-faint/50'">{{ num }}</span>
-      <!-- AI 总结必须附带总结标准：依据 / 维度 / 规范三要素，与正文同卡常驻可查 -->
-      <p
-          v-if="aiKind === 'summary'"
-          class="shrink-0 border-t border-line/60 px-2.5 py-1 text-[9px] leading-[1.35] text-ink-faint"
-          :title="t('bubble.summary_standard')">{{ t('bubble.summary_standard') }}</p>
     </div>
   </div>
 </template>

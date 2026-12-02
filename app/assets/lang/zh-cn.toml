@@ -1026,10 +1026,6 @@ badge_ai_keyword = "关键词"
 badge_ai_bullet = "AI 要点"
 badge_ai_summary = "AI 一句话总结"
 summary_standard = "依据原文关键词 · 维度：核心语义 · 规范：一句话 ≤60 字，不扩写"
-legend_split = "本地切分 · 零 AI 成本"
-legend_ai = "AI 补位 · 一次调用双产出"
-key_paste_tip = "Enter 粘贴选中片段"
-key_nav_tip = "方向键切换选中 · PgUp/PgDn 翻页"
 
 [island]
 copied = "已复制"
