@@ -218,12 +218,11 @@ function onKeyup(e: KeyboardEvent): void {
 interface NavCell { index: number; x: number; y: number }
 
 /**
- * ↑/↓ 垂直导航（←→ 已改为环形导航 navCircular）：
- * 1) 优先取同列带（x 同号）内最近的严格上/下气泡——保证方向相对性：
- *    顶卡 ↓ 直达底卡（列带内唯一更低的卡），顶卡 ↑ 原地不动（上方无卡）；
- * 2) 列带内没有上/下邻居时（左右侧卡常见），跨带取严格上/下方向最近的气泡，
- *    距离并列时取更"正对"的（|Δx| 小）——侧卡也能 ↑↓ 到旁边的角卡/顶底卡。
- * 全程仅在当前页槽位间移动（翻页交给 PgUp/PgDn / Shift+方向键）。
+ * ↑/↓ 垂直跳转：直接跳到该方向上的"对面端点"，不逐格走到隔壁——
+ * ↓ 跳到当前页中最低（y 最大）的气泡，↑ 跳到最高（y 最小）的气泡。
+ * 已处于最高/最低端时原地不动（方向相对性：顶卡 ↓ 才直达底卡、顶卡 ↑ 无效）。
+ * 所有位置（左右侧卡/斜角卡）统一适用：侧卡 ↓ → 底卡、↑ → 顶卡。
+ * 隔壁相邻移动交给 ←→ 环形导航；翻页交给 PgUp/PgDn / Shift+方向键。
  */
 function navSpatial(dir: 'up' | 'down'): void {
   const count = visible.value.length;
@@ -234,15 +233,11 @@ function navSpatial(dir: 'up' | 'down'): void {
     y: SLOT_OFFSETS[i]?.y ?? 0,
   }));
   const cur = cells.find((c) => c.index === selected.value) ?? cells[0]!;
-  const vert = (c: NavCell): boolean => (dir === 'up' ? c.y < cur.y : c.y > cur.y);
-  const byY = (c: NavCell): number => Math.abs(c.y - cur.y);
-  const inBand = cells
-    .filter((c) => c !== cur && Math.sign(c.x) === Math.sign(cur.x) && vert(c))
-    .sort((a, b) => byY(a) - byY(b))[0];
-  const target = inBand
-    ?? cells
-      .filter((c) => c !== cur && vert(c))
-      .sort((a, b) => byY(a) - byY(b) || Math.abs(a.x - cur.x) - Math.abs(b.x - cur.x))[0];
+  const candidates = cells.filter((c) => c !== cur && (dir === 'up' ? c.y < cur.y : c.y > cur.y));
+  // 已在最高/最低端：该方向无对面，原地不动
+  if (candidates.length === 0) return;
+  // ↑ 取最高（y 最小）/ ↓ 取最低（y 最大）；偏移表同层 y 相同且唯一，无并列歧义
+  const target = candidates.sort((a, b) => (dir === 'up' ? a.y - b.y : b.y - a.y))[0];
   if (target) selectIndex(target.index);
 }
 
