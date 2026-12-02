@@ -132,10 +132,17 @@ export function createSchemeRepository({ conn }: { conn: DatabaseConnection }): 
 
         async setAiCache(key: string, output: string): Promise<void> {
             const db = await conn.ready();
+            const now = Date.now();
             await db.execute(
                 'INSERT INTO clip_ai_cache (key, output, created_at) VALUES ($1, $2, $3) ' +
                 'ON CONFLICT(key) DO UPDATE SET output = $2, created_at = $3',
-                [key, output, Date.now()],
+                [key, output, now],
+            );
+            // FIFO 上限 10 条：命中判定只看"是否仍在最近 10 条内"，超出裁掉最旧的
+            // （含写入时间被刷新过的条目——按 created_at 降序保留最新 10 条）
+            await db.execute(
+                'DELETE FROM clip_ai_cache WHERE key NOT IN ' +
+                '(SELECT key FROM clip_ai_cache ORDER BY created_at DESC LIMIT 10)',
             );
         },
     };

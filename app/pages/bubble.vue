@@ -477,6 +477,10 @@ function onRingPaste(seg: RingSegment): void {
 function onRingCopy(seg: RingSegment): void {
   void emit('ring:copy-req', { text: seg.text, extractorId: seg.extractorId, contentHash: ringContentHash.value });
 }
+/** 长按 Ctrl+B 强制刷新：转发给管理器无视缓存重新分析 */
+function onRingRefresh(): void {
+  void emit('ring:refresh-req', { contentHash: ringContentHash.value });
+}
 /** 环盘分段落地分发（转待办/存便签）：复用岛快捷动作事件由主窗口落库，转发后关环 */
 function onRingDispatch(p: { action: 'todo' | 'note'; segment: RingSegment }): void {
   if (!isTauri() || !p.segment.text) return;
@@ -742,6 +746,7 @@ onBeforeUnmount(() => {
                :ai-pending="ringAiPending"
                @paste="onRingPaste"
                @copy="onRingCopy"
+               @refresh="onRingRefresh"
                @pin="pinRingSegment"
                @dispatch="onRingDispatch"
                @close="onRingClose" />

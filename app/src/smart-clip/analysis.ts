@@ -207,7 +207,7 @@ function startAnalysis(
  * 未配置/非散文 → skipped；缓存命中 → cached；其余散文 → ai（携带单次调用执行器）。
  * AI 单次调用只发生在 start() 被调用时。
  */
-export async function planAnalysis(content: string): Promise<AnalysisPlan> {
+export async function planAnalysis(content: string, opts?: { bypassCache?: boolean }): Promise<AnalysisPlan> {
     const sw = await loadAnalysisSwitches();
     if (!sw.keywords && !sw.summary) {
         return { type: 'skipped', outcome: { type: 'skipped', reason: 'disabled' } };
@@ -234,12 +234,16 @@ export async function planAnalysis(content: string): Promise<AnalysisPlan> {
     // 内容身份用双哈希指纹（非单一 32 位 hash），避免碰撞把别的对象的结果当成本次结果；
     // 模式、关键词范围与指令修订号入键：能力开关或总结规范变化后不复用旧形态的缓存结果
     const cacheKey = `analysis:${contentFingerprint(content)}:${version}:r${ANALYSIS_PROMPT_REVISION}:${mode}:${range.min}-${range.max}`;
-    const windowSec = Number(await dbService.getKeyValue('ai_result_window') || '300') || 0;
-    const cached = await dbService.getAiCache(cacheKey, windowSec);
-    if (cached !== null) {
-        // 缓存值自带来源身份：与当前内容不一致（旧格式/碰撞/写入错位）一律按未命中
-        const parsed = decodeAnalysisCache(cached, content, range.max);
-        if (parsed) return { type: 'cached', outcome: { type: 'done', ...parsed } };
+    // 缓存策略：最近 10 条 FIFO 持久缓存（setAiCache 落库时裁剪），条目不过期、
+    // 只按"是否仍在最近 10 条内"判定命中——命中即毫秒级返回，不再调 AI。
+    // bypassCache = 长按 Ctrl+B 的强制刷新路径：无视缓存重新调用 AI。
+    if (opts?.bypassCache !== true) {
+        const cached = await dbService.getAiCache(cacheKey, Number.POSITIVE_INFINITY);
+        if (cached !== null) {
+            // 缓存值自带来源身份：与当前内容不一致（旧格式/碰撞/写入错位）一律按未命中
+            const parsed = decodeAnalysisCache(cached, content, range.max);
+            if (parsed) return { type: 'cached', outcome: { type: 'done', ...parsed } };
+        }
     }
 
     const cfg = await loadAiConfig();

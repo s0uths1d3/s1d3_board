@@ -26,6 +26,8 @@ const emit = defineEmits<{
   /** 加入剪贴板（Enter）：仅写剪贴板，不模拟粘贴 */
   copy: [segment: RingSegment];
   pin: [segment: RingSegment];
+  /** 长按 Ctrl+B：无视本地缓存，强制 AI 重新分析并更新缓存 */
+  refresh: [];
   /** 落地分发（转待办/存便签）：气泡卡片发起，附片段向上转发 */
   dispatch: [payload: { action: 'todo' | 'note'; segment: RingSegment }];
   close: [];
@@ -124,11 +126,27 @@ function copySelected(): void {
 
 // ===== 键盘导航（overlay 持有系统焦点，是环形系统的唯一键盘入口） =====
 
-// Ctrl+B（局部快捷键的环内延伸）：环打开时主窗口收不到 keydown，在此转发保持 toggle 一致
+// Ctrl+B 短按 = 关环（toggle）；按住 ≥ CTRL_B_HOLD_MS = 无视缓存强制 AI 重新分析。
+// 环打开时主窗口收不到 keydown，环内延伸在此自治：OS 的 b 键重复事件全部丢弃，
+// 长按计时由定时器驱动；松键时未达阈值按短按关环，已达阈值已刷新则不关环。
+const CTRL_B_HOLD_MS = 650;
+let ctrlBTimer: ReturnType<typeof setTimeout> | null = null;
+let ctrlBFired = false;
+
+function stopCtrlBHold(): void {
+  if (ctrlBTimer) { clearTimeout(ctrlBTimer); ctrlBTimer = null; }
+}
+
 function onKeydown(e: KeyboardEvent): void {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
     e.preventDefault();
-    emit('close');
+    if (e.repeat || ctrlBTimer) return; // OS 重复事件与二次 keydown 均忽略
+    ctrlBFired = false;
+    ctrlBTimer = setTimeout(() => {
+      ctrlBTimer = null;
+      ctrlBFired = true;
+      emit('refresh');
+    }, CTRL_B_HOLD_MS);
     return;
   }
   switch (e.key) {
@@ -186,6 +204,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('keyup', onKeyup);
   stopArrowRepeat();
+  stopCtrlBHold();
 });
 
 // ===== 方向键长按循环 =====
@@ -217,9 +236,17 @@ function startArrowRepeat(key: ArrowKey, step: () => void): void {
   }, HOLD_DELAY);
 }
 
-/** 松开正在长按的方向键即停止循环（松开其它键不影响） */
+/** 松键：正在长按的方向键停止循环；Ctrl+B 松开按短按/长按分流（短按关环） */
 function onKeyup(e: KeyboardEvent): void {
   if (e.key === repeatKey) stopArrowRepeat();
+  const k = e.key.toLowerCase();
+  if (k === 'b' || k === 'control') {
+    if (!ctrlBTimer && !ctrlBFired) return; // 不是一次 Ctrl+B 按住过程
+    const fired = ctrlBFired;
+    stopCtrlBHold();
+    ctrlBFired = false;
+    if (!fired) emit('close'); // 短按（未达长按阈值）= toggle 关环
+  }
 }
 
 interface NavCell { index: number; x: number; y: number }
