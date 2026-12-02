@@ -105,7 +105,7 @@ onBeforeUnmount(() => {
         </div>
         <button
             type="button"
-            class="flex h-6 w-6 items-center justify-center rounded-md text-ink-soft transition-colors hover:bg-secondary hover:text-ink"
+            class="flex h-6 w-6 items-center justify-center rounded-md text-ink-soft transition-all duration-200 ease-soft hover:bg-secondary hover:text-ink active:scale-90"
             @click="closeWindow"
         >
           <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
             <button
                 type="button"
                 v-tip="t('common.delete_color')"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                 @click="removeDraft(idx)"
             >
               <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

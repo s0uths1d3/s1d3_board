@@ -1462,7 +1462,7 @@ async function openImageViewer(item: ClipboardData) {
                 <span>{{ t('clip.filtered') }}{{ activeFilterLabels.join(' + ') }}</span>
                 <button
                     type="button"
-                    class="flex h-5 w-5 items-center justify-center rounded-full text-gold transition-colors hover:bg-gold/20"
+                    class="flex h-5 w-5 items-center justify-center rounded-full text-gold transition-all duration-200 ease-soft hover:bg-gold/20 active:scale-90"
                     v-tip="t('common.clear_all_filters')"
                     @click="filter.favorite = 0; filter.types = []; filter.sourceApp = ''"
                 >

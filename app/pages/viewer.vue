@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="no-drag flex items-center gap-2">
         <button
-            class="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-all duration-300 ease-soft hover:bg-danger/10 hover:shadow-xs"
+            class="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-all duration-200 ease-soft hover:bg-danger/10 hover:shadow-xs active:scale-90"
             v-tip="t('common.close_esc')"
             @click="closeViewer"
         >
@@ -388,11 +388,14 @@ onBeforeUnmount(() => {
   color: rgb(var(--c-ink-soft));
   border: 1px solid #d4c9b8;
   background: transparent;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .viewer-btn:hover {
   background: #e8e0d5;
   box-shadow: 0 4px 16px rgba(74, 64, 52, 0.14);
+}
+.viewer-btn:active:not(:disabled) {
+  transform: scale(0.9);
 }
 .viewer-btn:disabled {
   opacity: 0.4;
