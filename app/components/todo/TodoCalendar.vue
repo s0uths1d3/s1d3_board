@@ -249,10 +249,10 @@ const detailLunar = computed(() => lunarDayInfo(ymdToDate(selectedDate.value)))
       <div class="flex items-center gap-1">
         <!-- 月/周视图切换（图标按钮，v-tip 提示全名） -->
         <div class="flex overflow-hidden rounded-lg border border-accent/50">
-          <button type="button" class="flex h-7 w-7 items-center justify-center" :class="viewMode === 'month' ? 'bg-gold/15 text-gold' : 'text-ink-faint hover:text-ink-soft'" v-tip="t('todo.cal_view_month')" @click="viewMode = 'month'">
+          <button type="button" class="flex h-7 w-7 items-center justify-center rounded-md transition-all duration-200 ease-soft active:scale-90" :class="viewMode === 'month' ? 'bg-gold/15 text-gold' : 'text-ink-faint hover:text-ink-soft'" v-tip="t('todo.cal_view_month')" @click="viewMode = 'month'">
             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 9h18M9 13h2M13 13h2M9 17h2M13 17h2" /></svg>
           </button>
-          <button type="button" class="flex h-7 w-7 items-center justify-center" :class="viewMode === 'week' ? 'bg-gold/15 text-gold' : 'text-ink-faint hover:text-ink-soft'" v-tip="t('todo.cal_view_week')" @click="viewMode = 'week'">
+          <button type="button" class="flex h-7 w-7 items-center justify-center rounded-md transition-all duration-200 ease-soft active:scale-90" :class="viewMode === 'week' ? 'bg-gold/15 text-gold' : 'text-ink-faint hover:text-ink-soft'" v-tip="t('todo.cal_view_week')" @click="viewMode = 'week'">
             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="7" rx="2" /><path d="M9 9v7M15 9v7" /></svg>
           </button>
         </div>
@@ -369,7 +369,7 @@ const detailLunar = computed(() => lunarDayInfo(ymdToDate(selectedDate.value)))
           <!-- 完成圆点 -->
           <button
               type="button"
-              class="shrink-0 rounded-full text-ink-faint transition-colors hover:text-gold"
+              class="shrink-0 rounded-full text-ink-faint transition-all duration-200 ease-soft hover:text-gold active:scale-90"
               :class="task.completed === 1 ? 'text-gold' : ''"
               v-tip="task.completed === 1 ? t('todo.island_uncompleted_short') : t('common.mark_complete')"
               @click="$emit('toggle', task.id)"

@@ -242,7 +242,7 @@ function onKindChange(idx: number, kind: ReminderRule['kind'], cur: ReminderRule
             <button
                 type="button"
                 v-tip="t('common.delete_alarm')"
-                class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+                class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                 @click="removeRule(idx)"
             >
               <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

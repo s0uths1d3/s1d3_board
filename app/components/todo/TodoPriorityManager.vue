@@ -82,7 +82,7 @@ const rowLevelInput = (e: Event, idx: number) => {
           <button
               type="button"
               v-tip="t('common.delete_level')"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
               @click="removeRow(idx)"
           >
             <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

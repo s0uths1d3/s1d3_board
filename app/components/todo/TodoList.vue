@@ -254,7 +254,7 @@
                                     type="button"
                                     data-dd-keep-open
                                     v-tip="t('todo.template_delete')"
-                                    class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+                                    class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                                     @click.stop="removeTemplate(tpl.id)"
                                 >
                                   <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12" /></svg>

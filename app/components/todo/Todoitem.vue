@@ -32,7 +32,7 @@
             </svg>
           </span>
           <label
-              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border transition-all duration-300 ease-soft hover:shadow-xs"
+              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border transition-all duration-200 ease-soft hover:shadow-xs active:scale-90"
               :class="visualCompleted ? 'border-gold bg-gold hover:bg-gold-soft' : 'border-line bg-surface-field hover:border-gold hover:bg-secondary'"
               v-tip="t('common.mark_complete')"
           >
@@ -105,7 +105,7 @@
                 # {{ tag }}
                 <button
                     type="button"
-                    class="flex h-3 w-3 items-center justify-center rounded-full transition-colors hover:bg-gold/30"
+                    class="flex h-3 w-3 items-center justify-center rounded-full transition-all duration-200 ease-soft hover:bg-gold/30 active:scale-90"
                     :aria-label="t('common.delete')"
                     @mousedown.prevent
                     @click="inlineTags.splice(i, 1)"
@@ -338,7 +338,7 @@
                             type="button"
                             data-dd-keep-open
                             v-tip="t('common.delete_category')"
-                            class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+                            class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                             @click.stop="onDeleteCategory(category, $event)"
                         >
                           <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -447,7 +447,7 @@
         <!-- 提升为顶级任务 -->
         <button
             type="button"
-            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all group-hover/child:opacity-100 hover:text-gold"
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all duration-200 ease-soft group-hover/child:opacity-100 hover:text-gold active:scale-90"
             v-tip="t('todo.subtask_promote')"
             @click.stop="$emit('promote', child.id)"
         >
@@ -458,7 +458,7 @@
         <!-- 删除子任务（软删进回收站） -->
         <button
             type="button"
-            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all group-hover/child:opacity-100 hover:text-danger"
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all duration-200 ease-soft group-hover/child:opacity-100 hover:text-danger active:scale-90"
             v-tip="t('todo.delete_task_confirm')"
             @click.stop="$emit('delete', child.id)"
         >
@@ -548,7 +548,7 @@
             />
             <button
                 type="button"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger hover:bg-danger/10"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                 v-tip="t('common.delete')"
                 @click="editLinks.splice(i, 1)"
             >
