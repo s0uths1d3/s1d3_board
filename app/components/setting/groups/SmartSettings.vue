@@ -194,13 +194,13 @@ function onRuleRowClick(rule: ExtractRule): void {
                     <div class="truncate text-[10px] text-ink-faint">{{ ruleSummary(rule) }}</div>
                   </div>
                   <div class="flex shrink-0 flex-col leading-none">
-                    <button type="button" class="text-ink-faint transition-colors hover:text-gold disabled:opacity-30"
+                    <button type="button" class="text-ink-faint transition-all duration-200 ease-soft hover:text-gold disabled:opacity-30 active:scale-90"
                             :disabled="index === 0" :title="t('common.move_up')"
                             @click="moveRule(index, -1)">
                       <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6" /></svg>
                     </button>
-                    <button type="button" class="text-ink-faint transition-colors hover:text-gold disabled:opacity-30"
+                    <button type="button" class="text-ink-faint transition-all duration-200 ease-soft hover:text-gold disabled:opacity-30 active:scale-90"
                             :disabled="index === rules.length - 1" :title="t('common.move_down')"
                             @click="moveRule(index, 1)">
                       <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -213,7 +213,7 @@ function onRuleRowClick(rule: ExtractRule): void {
                           @click="editingRuleId = editingRuleId === rule.id ? null : rule.id">
                     {{ editingRuleId === rule.id ? t('smart.collapse') : t('common.edit') }}
                   </button>
-                  <button type="button" class="text-ink-faint transition-colors hover:text-danger"
+                  <button type="button" class="text-ink-faint transition-all duration-200 ease-soft hover:text-danger active:scale-90"
                           @click="removeRule(rule)">✕</button>
                 </div>
                 <div class="collapse-wrap" :class="{ 'is-open': editingRuleId === rule.id }">

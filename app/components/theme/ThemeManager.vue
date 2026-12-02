@@ -292,7 +292,7 @@ async function confirmDelete(): Promise<void> {
             />
             <button
                 type="button"
-                class="shrink-0 text-ink-faint transition-colors hover:text-gold"
+                class="shrink-0 text-ink-faint transition-all duration-200 ease-soft hover:text-gold active:scale-90"
                 :title="t('theme.pick_color')"
                 @click="togglePicker(field.key)"
             >
@@ -403,7 +403,7 @@ async function confirmDelete(): Promise<void> {
           <!-- 删除：hover 行时右上角浮现垃圾桶图标，点击弹确认框 -->
           <button
               type="button"
-              class="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md text-ink-faint opacity-0 transition-opacity duration-200 hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+              class="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 active:scale-90"
               v-tip="t('theme.delete')"
               @click="onDeleteTemplate(theme)"
           >

@@ -497,8 +497,8 @@ const clearable = computed(() => hasValue.value);
       <span class="flex shrink-0 items-center gap-1.5">
         <svg
           v-if="clearable"
-          class="h-3.5 w-3.5 text-ink-faint transition-colors hover:text-ink"
-          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          class="h-3.5 w-3.5 text-ink-faint transition-all duration-200 ease-soft hover:text-ink active:scale-90"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
           @click.stop="clearValue"
         >
           <path d="M6 18L18 6M6 6l12 12" />
@@ -524,7 +524,7 @@ const clearable = computed(() => hasValue.value);
           <!-- 年月导航 -->
           <div class="mb-2 flex items-center justify-between">
             <button
-              type="button" class="btn-soft flex h-7 w-7 items-center justify-center p-0"
+              type="button" class="btn-soft flex h-7 w-7 items-center justify-center p-0 active:scale-90"
               v-tip="prevMonthLabel"
               @click="shiftMonth(-1)"
             >
@@ -534,7 +534,7 @@ const clearable = computed(() => hasValue.value);
             </button>
             <span class="text-sm font-semibold text-ink tabular-nums">{{ viewTitle }}</span>
             <button
-              type="button" class="btn-soft flex h-7 w-7 items-center justify-center p-0"
+              type="button" class="btn-soft flex h-7 w-7 items-center justify-center p-0 active:scale-90"
               v-tip="nextMonthLabel"
               @click="shiftMonth(1)"
             >
