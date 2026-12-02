@@ -1,6 +1,6 @@
 import { aiComplete, loadAiConfig, type AiClientConfig } from './aiClient';
 import { analyzeVerdict, clampAnalysisMaxChars, redactSecrets, type Verdict } from './analyzer';
-import { getDigestVersion, recordAnalysisShown } from './habitProfile';
+import { recordAnalysisShown } from './habitProfile';
 import { decodeAnalysisCache, encodeAnalysisCache, normalizeAnalysisFields, type AnalysisFields } from './analysisCache';
 import statsService from '../statistics/statsService';
 import { contentFingerprint } from '~/utils/hash';
@@ -230,10 +230,11 @@ export async function planAnalysis(content: string, opts?: { bypassCache?: boole
         await dbService.getKeyValue('ai_keywords_max'),
     );
     const mode: AnalysisMode = sw.keywords && sw.summary ? 'both' : sw.keywords ? 'keywords' : 'summary';
-    const version = await getDigestVersion();
     // 内容身份用双哈希指纹（非单一 32 位 hash），避免碰撞把别的对象的结果当成本次结果；
-    // 模式、关键词范围与指令修订号入键：能力开关或总结规范变化后不复用旧形态的缓存结果
-    const cacheKey = `analysis:${contentFingerprint(content)}:${version}:r${ANALYSIS_PROMPT_REVISION}:${mode}:${range.min}-${range.max}`;
+    // 模式、关键词范围与指令修订号入键：能力开关或总结规范变化后不复用旧形态的缓存结果。
+    // 注意：习惯画像版本不入键——画像随每次粘贴/复制持续更新，混入会导致同内容
+    // 的缓存键漂移、永远无法命中（违反"最近 10 条内同内容秒开"的缓存契约）
+    const cacheKey = `analysis:${contentFingerprint(content)}:r${ANALYSIS_PROMPT_REVISION}:${mode}:${range.min}-${range.max}`;
     // 缓存策略：最近 10 条 FIFO 持久缓存（setAiCache 落库时裁剪），条目不过期、
     // 只按"是否仍在最近 10 条内"判定命中——命中即毫秒级返回，不再调 AI。
     // bypassCache = 长按 Ctrl+B 的强制刷新路径：无视缓存重新调用 AI。
