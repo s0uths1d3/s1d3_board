@@ -44,10 +44,10 @@ onMounted(() => {
       <span class="whitespace-pre-wrap break-all text-[10px] leading-relaxed text-ink-soft">{{ source || t('bubble.empty_title') }}</span>
       <button
           type="button"
-          class="absolute right-0.5 top-0.5 z-10 rounded-md bg-secondary/80 p-0.5 text-ink-faint transition-colors hover:bg-danger/10 hover:text-danger"
+          class="absolute right-0.5 top-0.5 z-10 rounded-md bg-secondary/80 p-0.5 text-ink-faint transition-all duration-200 ease-soft hover:bg-danger/10 hover:text-danger active:scale-90"
           :title="t('bubble.close')"
           @click="emit('close')">
-        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>
       </button>
@@ -64,7 +64,7 @@ onMounted(() => {
     <div v-if="total > 0" class="flex shrink-0 items-center justify-center gap-3 pt-0.5">
       <button
           type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 ease-soft hover:border-gold hover:text-gold hover:shadow-xs disabled:pointer-events-none disabled:opacity-30"
+          class="flex h-6 w-6 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 ease-soft hover:border-gold hover:text-gold hover:shadow-xs disabled:pointer-events-none disabled:opacity-30 active:scale-90"
           :title="t('bubble.prev')"
           :disabled="total === 0"
           @click="emit('nav', -1)">
@@ -73,7 +73,7 @@ onMounted(() => {
       <span class="min-w-[3.5rem] text-center text-[11px] font-medium tabular-nums text-ink-soft">{{ selected + 1 }} / {{ total }}</span>
       <button
           type="button"
-          class="flex h-6 w-6 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 ease-soft hover:border-gold hover:text-gold hover:shadow-xs disabled:pointer-events-none disabled:opacity-30"
+          class="flex h-6 w-6 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 ease-soft hover:border-gold hover:text-gold hover:shadow-xs disabled:pointer-events-none disabled:opacity-30 active:scale-90"
           :title="t('bubble.next')"
           :disabled="total === 0"
           @click="emit('nav', 1)">

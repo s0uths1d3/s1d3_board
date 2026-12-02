@@ -652,7 +652,7 @@ onBeforeUnmount(() => {
           <button
               type="button"
               v-tip="t('island.to_todo')"
-              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-gold/15 hover:text-gold"
+              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-all duration-200 ease-soft hover:bg-gold/15 hover:text-gold active:scale-90"
               @click.stop="dispatchIsland('todo')"
           >
             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -664,7 +664,7 @@ onBeforeUnmount(() => {
           <button
               type="button"
               v-tip="t('island.to_note')"
-              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-gold/15 hover:text-gold"
+              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-all duration-200 ease-soft hover:bg-gold/15 hover:text-gold active:scale-90"
               @click.stop="dispatchIsland('note')"
           >
             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -710,7 +710,7 @@ onBeforeUnmount(() => {
                 ? 'bg-gold/15 font-semibold text-gold'
                 : 'border border-line/80 bg-surface-field/60 font-medium text-ink-faint'">{{ pinnedBadge }}</span>
       </div>
-      <button type="button" class="text-ink-faint transition-colors hover:text-danger" @click="closePin">
+      <button type="button" class="text-ink-faint transition-all duration-200 ease-soft hover:text-danger active:scale-90" @click="closePin">
         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>

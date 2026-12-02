@@ -111,7 +111,7 @@ function onPointerMove(e: PointerEvent): void {
                 : 'border border-line/80 bg-surface-field/60 font-medium text-ink-faint'">{{ badgeLabel }}</span>
           <button
               type="button"
-              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 hover:bg-gold/10 hover:text-gold group-hover:opacity-100"
+              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-gold/10 hover:text-gold group-hover:opacity-100 active:scale-90"
               :title="t('island.to_todo')"
               @click.stop="emit('dispatch', 'todo')">
             <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -122,7 +122,7 @@ function onPointerMove(e: PointerEvent): void {
           </button>
           <button
               type="button"
-              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 hover:bg-gold/10 hover:text-gold group-hover:opacity-100"
+              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-gold/10 hover:text-gold group-hover:opacity-100 active:scale-90"
               :title="t('island.to_note')"
               @click.stop="emit('dispatch', 'note')">
             <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -132,7 +132,7 @@ function onPointerMove(e: PointerEvent): void {
           </button>
           <button
               type="button"
-              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 hover:bg-gold/10 hover:text-gold group-hover:opacity-100"
+              class="rounded p-0.5 text-ink-faint opacity-0 transition-all duration-200 ease-soft hover:bg-gold/10 hover:text-gold group-hover:opacity-100 active:scale-90"
               :title="t('bubble.pin')"
               @click.stop="emit('pin')">
             <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
