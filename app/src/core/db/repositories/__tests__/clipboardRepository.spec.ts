@@ -101,6 +101,37 @@ describe('clipboardRepository', () => {
         expect(selects.at(-1)?.params).toEqual([1, 'WeChat.exe']);
     });
 
+    it('fetchClipboardData：仅类型筛选（无搜索词）也须限定类型（回归：类型条件丢失返回全部类型）', async () => {
+        const { db, selects } = stubDb();
+        const conn = await connWith(db);
+        const { repo } = makeRepo(conn);
+
+        await repo.fetchClipboardData({ value: { favorite: 0, searchContent: '', type: 'all', types: ['text'] } });
+
+        expect(selects.at(-1)?.sql).toContain("WHERE (type IN ('text', 'html'))");
+        expect(selects.at(-1)?.sql).not.toContain('type = \'image\'');
+    });
+
+    it('fetchClipboardData：类型多选（无搜索词）按所选类型 OR 限定', async () => {
+        const { db, selects } = stubDb();
+        const conn = await connWith(db);
+        const { repo } = makeRepo(conn);
+
+        await repo.fetchClipboardData({ value: { favorite: 0, searchContent: '', type: 'all', types: ['text', 'image'] } });
+
+        expect(selects.at(-1)?.sql).toContain("(type IN ('text', 'html') OR type = 'image')");
+    });
+
+    it('fetchClipboardData：类型筛选与搜索词叠加时条件为 (类型限定 AND 字段匹配)', async () => {
+        const { db, selects } = stubDb();
+        const conn = await connWith(db);
+        const { repo } = makeRepo(conn);
+
+        await repo.fetchClipboardData({ value: { favorite: 0, searchContent: '会议', type: 'all', types: ['text'] } });
+
+        expect(selects.at(-1)?.sql).toContain("(type IN ('text', 'html') AND content LIKE $1");
+    });
+
     it('fetchClipboardData：搜索词 LIKE 转义 % _ \\，文本与图片二维码均可命中', async () => {
         const { db, selects } = stubDb();
         const conn = await connWith(db);
