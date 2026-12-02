@@ -218,10 +218,11 @@ function onKeyup(e: KeyboardEvent): void {
 interface NavCell { index: number; x: number; y: number }
 
 /**
- * ↑/↓ 垂直跳转：直接跳到该方向上的"对面端点"，不逐格走到隔壁——
- * ↓ 跳到当前页中最低（y 最大）的气泡，↑ 跳到最高（y 最小）的气泡。
- * 已处于最高/最低端时原地不动（方向相对性：顶卡 ↓ 才直达底卡、顶卡 ↑ 无效）。
- * 所有位置（左右侧卡/斜角卡）统一适用：侧卡 ↓ → 底卡、↑ → 顶卡。
+ * ↑/↓ 直径跳转：跳到当前气泡的"对面"（环心对称位）——
+ * 顶↔底 / 左↔右 / 左上↔右下 / 右上↔左下（槽位偏移表天然中心对称）。
+ * 方向相对性：对面在更低处仅 ↓ 生效（顶卡 ↓ → 底卡）、更高处仅 ↑ 生效（底卡 ↑ → 顶卡）、
+ * 同高（左↔右）时 ↑/↓ 均可跳；不存在对称位（该槽位的对面槽位未在当前页出现，如
+ * 奇数个气泡）时原地不动——"如果有对面气泡的话"才切换。
  * 隔壁相邻移动交给 ←→ 环形导航；翻页交给 PgUp/PgDn / Shift+方向键。
  */
 function navSpatial(dir: 'up' | 'down'): void {
@@ -233,12 +234,18 @@ function navSpatial(dir: 'up' | 'down'): void {
     y: SLOT_OFFSETS[i]?.y ?? 0,
   }));
   const cur = cells.find((c) => c.index === selected.value) ?? cells[0]!;
-  const candidates = cells.filter((c) => c !== cur && (dir === 'up' ? c.y < cur.y : c.y > cur.y));
-  // 已在最高/最低端：该方向无对面，原地不动
-  if (candidates.length === 0) return;
-  // ↑ 取最高（y 最小）/ ↓ 取最低（y 最大）；偏移表同层 y 相同且唯一，无并列歧义
-  const target = candidates.sort((a, b) => (dir === 'up' ? a.y - b.y : b.y - a.y))[0];
-  if (target) selectIndex(target.index);
+  // 对面 = 偏移向量与当前槽位近似相反（过环心镜像）的气泡：
+  // 以"槽位偏移 + 当前偏移 ≈ 0"衡量贴合度，对称槽位误差精确为 0
+  const mirrorError = (c: NavCell): number => (c.x + cur.x) ** 2 + (c.y + cur.y) ** 2;
+  const opposite = cells
+    .filter((c) => c !== cur)
+    .sort((a, b) => mirrorError(a) - mirrorError(b))[0];
+  // 容差：镜像槽位误差为 0；超容差 = 没有真正的对面气泡，原地不动
+  if (!opposite || mirrorError(opposite) > 0.01) return;
+  const dy = opposite.y - cur.y;
+  if (dy > 0.01 && dir !== 'down') return;    // 对面更低：仅 ↓ 生效
+  if (dy < -0.01 && dir !== 'up') return;     // 对面更高：仅 ↑ 生效
+  selectIndex(opposite.index);
 }
 
 /**
