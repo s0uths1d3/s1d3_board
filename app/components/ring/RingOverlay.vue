@@ -127,23 +127,31 @@ function onKeydown(e: KeyboardEvent): void {
   switch (e.key) {
     case 'ArrowLeft':
       e.preventDefault();
-      if (e.shiftKey) { switchPage(-1); break; }
+      if (e.repeat) break; // OS 键盘自动重复全部丢弃：长按节拍由自研定时器驱动
+      if (e.shiftKey) { stopArrowRepeat(); switchPage(-1); break; }
       navSpatial('left');
+      startArrowRepeat('ArrowLeft');
       break;
     case 'ArrowUp':
       e.preventDefault();
-      if (e.shiftKey) { switchPage(-1); break; }
+      if (e.repeat) break;
+      if (e.shiftKey) { stopArrowRepeat(); switchPage(-1); break; }
       navSpatial('up');
+      startArrowRepeat('ArrowUp');
       break;
     case 'ArrowRight':
       e.preventDefault();
-      if (e.shiftKey) { switchPage(1); break; }
+      if (e.repeat) break;
+      if (e.shiftKey) { stopArrowRepeat(); switchPage(1); break; }
       navSpatial('right');
+      startArrowRepeat('ArrowRight');
       break;
     case 'ArrowDown':
       e.preventDefault();
-      if (e.shiftKey) { switchPage(1); break; }
+      if (e.repeat) break;
+      if (e.shiftKey) { stopArrowRepeat(); switchPage(1); break; }
       navSpatial('down');
+      startArrowRepeat('ArrowDown');
       break;
     case 'Enter':
       e.preventDefault();
@@ -163,8 +171,50 @@ function onKeydown(e: KeyboardEvent): void {
       break;
   }
 }
-onMounted(() => window.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown);
+  window.addEventListener('keyup', onKeyup);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('keyup', onKeyup);
+  stopArrowRepeat();
+});
+
+// ===== 方向键长按循环 =====
+// OS 的 keydown 自动重复延迟/频率不可控且过快，扫过的卡片看不清、难以停在目标项。
+// 自研节拍：首按立即切换一次 → 按住 HOLD_DELAY 后进入循环，每 REPEAT_INTERVAL 切一次；
+// 松键 / 换按其它键 / Shift 翻页 / 组件卸载即停。节拍刻意放慢，保证"看清每张再决定"。
+const HOLD_DELAY = 400;      // 触发长按循环前需按住的最短时长（ms）：短按调节选、长按才连续扫
+const REPEAT_INTERVAL = 180; // 循环节拍间隔（ms）：远慢于 OS 键盘重复（~33ms），人眼可追踪
+
+type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+let repeatKey: ArrowKey | null = null;
+let repeatDelayTimer: ReturnType<typeof setTimeout> | null = null;
+let repeatIntervalId: ReturnType<typeof setInterval> | null = null;
+
+function stopArrowRepeat(): void {
+  if (repeatDelayTimer) { clearTimeout(repeatDelayTimer); repeatDelayTimer = null; }
+  if (repeatIntervalId) { clearInterval(repeatIntervalId); repeatIntervalId = null; }
+  repeatKey = null;
+}
+
+function startArrowRepeat(key: ArrowKey): void {
+  stopArrowRepeat();
+  repeatKey = key;
+  repeatDelayTimer = setTimeout(() => {
+    repeatIntervalId = setInterval(() => navSpatial(dirOfArrow(key)), REPEAT_INTERVAL);
+  }, HOLD_DELAY);
+}
+
+function dirOfArrow(key: ArrowKey): NavDir {
+  return key === 'ArrowLeft' ? 'left' : key === 'ArrowRight' ? 'right' : key === 'ArrowUp' ? 'up' : 'down';
+}
+
+/** 松开正在长按的方向键即停止循环（松开其它键不影响） */
+function onKeyup(e: KeyboardEvent): void {
+  if (e.key === repeatKey) stopArrowRepeat();
+}
 
 type NavDir = 'up' | 'down' | 'left' | 'right';
 
