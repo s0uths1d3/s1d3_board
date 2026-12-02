@@ -215,17 +215,17 @@ function onKeyup(e: KeyboardEvent): void {
   if (e.key === repeatKey) stopArrowRepeat();
 }
 
-type NavDir = 'up' | 'down' | 'left' | 'right';
-
 interface NavCell { index: number; x: number; y: number }
 
 /**
- * 方向键空间导航（仅 ↑/↓，跳到"对面"气泡）：当前页槽位偏移按符号划分为 3×3 行/列带。
- * ↑↓ 同列带内取最近（列带内无候选时跨带取最近，顶/底越界原地不动）。
- * ←→ 不走空间导航：改为环形导航 navCircular（逆/顺时针循环，扫到边缘不再弹跳）。
+ * ↑/↓ 垂直导航（←→ 已改为环形导航 navCircular）：
+ * 1) 优先取同列带（x 同号）内最近的严格上/下气泡——保证方向相对性：
+ *    顶卡 ↓ 直达底卡（列带内唯一更低的卡），顶卡 ↑ 原地不动（上方无卡）；
+ * 2) 列带内没有上/下邻居时（左右侧卡常见），跨带取严格上/下方向最近的气泡，
+ *    距离并列时取更"正对"的（|Δx| 小）——侧卡也能 ↑↓ 到旁边的角卡/顶底卡。
  * 全程仅在当前页槽位间移动（翻页交给 PgUp/PgDn / Shift+方向键）。
  */
-function navSpatial(dir: NavDir): void {
+function navSpatial(dir: 'up' | 'down'): void {
   const count = visible.value.length;
   if (count === 0) return;
   const cells: NavCell[] = visible.value.map((_, i) => ({
@@ -234,25 +234,15 @@ function navSpatial(dir: NavDir): void {
     y: SLOT_OFFSETS[i]?.y ?? 0,
   }));
   const cur = cells.find((c) => c.index === selected.value) ?? cells[0]!;
-  const dist = (c: NavCell): number => Math.hypot(c.x - cur.x, c.y - cur.y);
-  let target: NavCell | undefined;
-  if (dir === 'up' || dir === 'down') {
-    target = cells
-      .filter((c) => c !== cur && Math.sign(c.x) === Math.sign(cur.x) && (dir === 'up' ? c.y < cur.y : c.y > cur.y))
-      .sort((a, b) => Math.abs(a.y - cur.y) - Math.abs(b.y - cur.y))[0];
-  } else {
-    const row = cells
-      .filter((c) => c !== cur && Math.sign(c.y) === Math.sign(cur.y) && (dir === 'left' ? c.x < cur.x : c.x > cur.x))
-      .sort((a, b) => Math.abs(a.x - cur.x) - Math.abs(b.x - cur.x));
-    if (row.length > 0) {
-      target = row[0];
-    } else {
-      // 距离并列时按方向偏好 x（← 取更左、→ 取更右）
-      target = cells
-        .filter((c) => Math.sign(c.y) !== Math.sign(cur.y) && (dir === 'left' ? c.y < cur.y : c.y > cur.y))
-        .sort((a, b) => dist(a) - dist(b) || (dir === 'left' ? a.x - b.x : b.x - a.x))[0];
-    }
-  }
+  const vert = (c: NavCell): boolean => (dir === 'up' ? c.y < cur.y : c.y > cur.y);
+  const byY = (c: NavCell): number => Math.abs(c.y - cur.y);
+  const inBand = cells
+    .filter((c) => c !== cur && Math.sign(c.x) === Math.sign(cur.x) && vert(c))
+    .sort((a, b) => byY(a) - byY(b))[0];
+  const target = inBand
+    ?? cells
+      .filter((c) => c !== cur && vert(c))
+      .sort((a, b) => byY(a) - byY(b) || Math.abs(a.x - cur.x) - Math.abs(b.x - cur.x))[0];
   if (target) selectIndex(target.index);
 }
 
