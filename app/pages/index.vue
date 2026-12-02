@@ -1325,7 +1325,7 @@ async function openImageViewer(item: ClipboardData) {
                         v-tip="t(filter.favorite === 1 ? 'clip.favorite_off' : 'clip.favorite_on')"
                         @click="handleFilter"
                     >
-                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <svg class="ico ico-pin h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                       </svg>
                     </button>
@@ -1338,7 +1338,7 @@ async function openImageViewer(item: ClipboardData) {
                         @click="showTypeFilter = !showTypeFilter"
                     >
                       <!-- 类型筛选（分层图标）：全部/文本/图片/文件，取代原"仅图片"单按钮 -->
-                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <svg class="ico ico-sort h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <polygon points="12 2 2 7 12 12 22 7 12 2" />
                         <polyline points="2 12 12 17 22 12" />
                         <polyline points="2 17 12 22 22 17" />
@@ -1354,7 +1354,7 @@ async function openImageViewer(item: ClipboardData) {
                       v-tip="t('clip.filter_app')"
                       @click="toggleAppFilter"
                   >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg class="ico ico-tag h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                     </svg>
                   </button>
@@ -1427,7 +1427,7 @@ async function openImageViewer(item: ClipboardData) {
                         :class="filter.sourceApp === '' ? 'bg-gold/15 text-gold' : 'text-ink-soft hover:bg-gold/10'"
                         @click="setAppFilter('')"
                     >
-                      <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                      <svg class="ico ico-list h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
                         <rect x="3" y="3" width="7" height="7" rx="1" />
                         <rect x="14" y="3" width="7" height="7" rx="1" />
                         <rect x="3" y="14" width="7" height="7" rx="1" />
@@ -1466,7 +1466,7 @@ async function openImageViewer(item: ClipboardData) {
                     v-tip="t('common.clear_all_filters')"
                     @click="filter.favorite = 0; filter.types = []; filter.sourceApp = ''"
                 >
-                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                  <svg class="ico ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                     <path d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -1628,7 +1628,7 @@ async function openImageViewer(item: ClipboardData) {
                     </div>
                   </div>
                   <button class="btn-soft btn-circle p-1" :class="item.is_favorite === 1 ? 'bg-gold/25 text-gold' : 'hover:text-gold'" @click="favorite(item.id,item.is_favorite)">
-                    <svg v-if="item.is_favorite===0" class="size-[1.2em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg v-if="item.is_favorite===0" class="ico ico-pin size-[1.2em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                     </svg>
                     <svg v-else class="icon-pop size-[1.2em]" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -1636,7 +1636,7 @@ async function openImageViewer(item: ClipboardData) {
                     </svg>
                   </button>
                   <button class="btn-soft btn-circle p-1 text-danger" @click="handleDelete(item)">
-                    <svg class="size-[1.2em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg class="ico ico-trash size-[1.2em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3 6h18" />
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
                       <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />

@@ -258,7 +258,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             @mousedown.stop
             @click="closeWindow"
         >
-          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="ico ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         </button>
@@ -313,7 +313,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <!-- 便签不存在（坏 id / 已彻底删除）：居中缺失态，由用户手动关窗 -->
         <div v-if="loaded && !note" class="flex h-full flex-col items-center justify-center gap-2 text-center">
-          <svg class="h-8 w-8 text-ink-faint/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="ico ico-float h-8 w-8 text-ink-faint/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
           <p class="text-xs text-ink-faint">{{ t('note.pin_missing') }}</p>
