@@ -256,8 +256,8 @@
     >
       <div
           class="flex items-center gap-1.5 rounded-xl border p-2.5 shadow-float transition-all duration-150"
-          :class="dragOutside || dragNearEdge ? 'scale-105 !border-gold ring-2 ring-gold/60' : 'rotate-3 scale-95 opacity-90'"
-          :style="noteStyle"
+          :class="dragOutside || dragNearEdge ? 'scale-105 !border-gold ring-2 ring-gold/60' : 'scale-100'"
+          :style="ghostNoteStyle"
       >
         <svg
             class="h-3.5 w-3.5 shrink-0"
@@ -265,7 +265,7 @@
             :fill="dragOutside || dragNearEdge ? 'currentColor' : 'none'"
             stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
         ><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>
-        <span class="min-w-0 truncate text-xs text-ink">{{ ghostLine }}</span>
+        <span class="min-w-0 truncate text-sm text-ink">{{ ghostLine }}</span>
       </div>
     </div>
   </Teleport>
@@ -420,6 +420,14 @@ const noteStyle = computed(() => {
     borderColor: border + borderAlpha,
   }
 })
+
+/** 幽灵卡配色：拖出横条悬浮在其它卡片/桌面上，default 配色的半透明底（8c≈55%）
+ *  会让底下内容透出来糊住文字——近实色化（96% 底 / 88% 描边）保证可读，
+ *  色相仍随便签配色 */
+const ghostNoteStyle = computed(() => ({
+  backgroundColor: String(noteStyle.value.backgroundColor).slice(0, 7) + 'f5',
+  borderColor: String(noteStyle.value.borderColor).slice(0, 7) + 'e0',
+}))
 
 // ===== 配色弹出卡片：无边框透明窗口（无原生窗口栏），锚定点击位置弹出， =====
 // 编辑/提交在 app/pages/note-colors.vue 完成，落库后广播事件由 useNoteColors 统一重载
