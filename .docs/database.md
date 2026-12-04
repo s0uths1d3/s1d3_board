@@ -177,13 +177,26 @@ erDiagram
 | `content` | TEXT | NOT NULL | 内容（图片存 base64，未走落盘改造） |
 | `type` | TEXT | NOT NULL DEFAULT 'text' CHECK IN ('text','image') | 内容类型 |
 | `name` | TEXT | | 显示名 |
-| `sort_order` | INTEGER | NOT NULL DEFAULT 0 | 恒为 0（v13 已删其索引） |
+| `sort_order` | INTEGER | NOT NULL DEFAULT 0 | 手动顺序（拖拽重排回填 ≥1；0=未排序，按时间续接） |
 | `created_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | |
 | `updated_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | |
 | `source` | TEXT | | 来源应用（v5 新增） |
 | `pinned_at` | TEXT | | 置顶时间（v5 新增，空=未置顶） |
+| `tags` | TEXT | | 条目标签 JSON 数组（v18 新增） |
+| `group_id` | INTEGER | NOT NULL DEFAULT 1 | 所属分组 id（v24 新增；1=默认主分组） |
 
-**排序规则**：置顶项优先（`pinned_at` 非空优先，按 `pinned_at DESC`），其余按 `created_at DESC, id DESC`。
+**排序规则**：手动顺序优先（`sort_order > 0` 按值升序），未排序项（0）按 `created_at DESC, id DESC` 续接；置顶（`pinned_at`）为独立标记。
+
+**分组 `pinned_groups`（v24）**：分组独立归集常用剪贴，可新建/重命名/排序/删除；默认提供「主分组」，删除默认组时自动提升排序最前的剩余分组。
+
+| 列 | 类型 | 约束 / 默认 | 说明 |
+|---|---|---|---|
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | 主键 |
+| `name` | TEXT | NOT NULL | 分组名 |
+| `description` | TEXT | NOT NULL DEFAULT '' | 可选描述（v25 新增；分组胶囊 hover 提示第二行展示） |
+| `sort_order` | INTEGER | NOT NULL DEFAULT 0 | 展示顺序（升序） |
+| `is_default` | INTEGER | NOT NULL DEFAULT 0 CHECK IN (0,1) | 默认主分组标记（有且仅有一个） |
+| `created_at` / `updated_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | 时间戳 |
 
 ### 2.3 待办 `todo`
 
@@ -380,6 +393,14 @@ KV 配置表。
 | 15 | 建 `app_usage` 表，`daily_stat` 加 `tab_app_usage` 列 |
 | 16 | 建 `app_icons` 图标缓存表 |
 | 17 | 建 `clip_rules`/`clip_templates` 智能剪贴表 |
+| 18 | `clipboard` 加 `html_content` 富文本列并放宽 `type` CHECK；`pinned_clip` 加 `tags` |
+| 19 | `todo` 扩展循环/子任务/标签/排序/回收站/链接列 |
+| 20 | `note` 扩展置顶/标签/回收站/提醒列 |
+| 21 | `note` 加 `sort_order` 手动排序列 |
+| 22 | `daily_stat` 加日历标签页统计列 |
+| 23 | `daily_stat` 加 `clip_screenshot` 截图统计列 |
+| 24 | 建 `pinned_groups` 分组表，`pinned_clip` 加 `group_id` |
+| 25 | `pinned_groups` 加 `description` 可选描述列 |
 
 ## 5. 初始化流程
 

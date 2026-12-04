@@ -30,15 +30,17 @@ export interface PinnedClipRepository {
     updatePinnedClipSortOrder(items: Array<{ id: number; sortOrder: number }>): Promise<void>;
     /** 删除单条常用剪贴项（仅从常用剪贴移除，不影响剪贴板主列表原条目） */
     deletePinnedClip(id: number): Promise<void>;
+    /** 移动单条常用剪贴项到指定分组（拖拽跨组移动落位；只动 group_id） */
+    movePinnedClipToGroup(id: number, groupId: number): Promise<void>;
 
     // ===== 分组管理（pinned_groups）=====
 
-    /** 分组列表（按 sort_order 升序，含各组条目数 count） */
+    /** 分组列表（按 sort_order 升序，含各组条目数 count 与可选描述 description） */
     listPinnedGroups(): Promise<PinnedGroup[]>;
-    /** 新建分组（追加到末尾），返回新建行 */
-    createPinnedGroup(name: string): Promise<PinnedGroup>;
-    /** 重命名分组 */
-    renamePinnedGroup(id: number, name: string): Promise<void>;
+    /** 新建分组（追加到末尾，可选描述），返回新建行 */
+    createPinnedGroup(name: string, description?: string): Promise<PinnedGroup>;
+    /** 重命名分组（可同时更新可选描述；description 缺省时清空为空串由调用方传入原值保持） */
+    renamePinnedGroup(id: number, name: string, description?: string): Promise<void>;
     /** 按传入 id 顺序整体回写 sort_order */
     reorderPinnedGroups(orderedIds: number[]): Promise<void>;
     /**
@@ -143,12 +145,20 @@ export function createPinnedClipRepository({ conn }: { conn: DatabaseConnection 
             await db.execute("DELETE FROM pinned_clip WHERE id = $1", [id]);
         },
 
+        async movePinnedClipToGroup(id: number, groupId: number): Promise<void> {
+            const db = await conn.ready();
+            await db.execute(
+                "UPDATE pinned_clip SET group_id = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+                [id, groupId]
+            );
+        },
+
         // ===== 分组管理（pinned_groups）=====
 
         async listPinnedGroups(): Promise<PinnedGroup[]> {
             const db = await conn.ready();
             return await db.select<PinnedGroup[]>(
-                `SELECT g.id, g.name, g.sort_order, g.is_default, g.created_at, g.updated_at,
+                `SELECT g.id, g.name, g.description, g.sort_order, g.is_default, g.created_at, g.updated_at,
                         COUNT(p.id) AS count
                  FROM pinned_groups g
                  LEFT JOIN pinned_clip p ON p.group_id = g.id
@@ -157,34 +167,37 @@ export function createPinnedClipRepository({ conn }: { conn: DatabaseConnection 
             );
         },
 
-        async createPinnedGroup(name: string): Promise<PinnedGroup> {
+        async createPinnedGroup(name: string, description?: string): Promise<PinnedGroup> {
             const trimmed = (name ?? '').trim();
             if (!trimmed) throw new Error('group name required');
+            const desc = (description ?? '').trim();
             const db = await conn.ready();
             const rows = await db.select<{ next: number }[]>(
                 "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM pinned_groups"
             );
             const sortOrder = Number(rows?.[0]?.next ?? 0);
             const res = await db.execute(
-                "INSERT INTO pinned_groups (name, sort_order, is_default) VALUES ($1, $2, 0)",
-                [trimmed, sortOrder]
+                "INSERT INTO pinned_groups (name, description, sort_order, is_default) VALUES ($1, $2, $3, 0)",
+                [trimmed, desc, sortOrder]
             );
             return {
                 id: Number((res as { lastInsertId?: number | bigint })?.lastInsertId ?? 0),
                 name: trimmed,
+                description: desc,
                 sort_order: sortOrder,
                 is_default: 0,
                 count: 0,
             };
         },
 
-        async renamePinnedGroup(id: number, name: string): Promise<void> {
+        async renamePinnedGroup(id: number, name: string, description?: string): Promise<void> {
             const trimmed = (name ?? '').trim();
             if (!trimmed) throw new Error('group name required');
+            const desc = (description ?? '').trim();
             const db = await conn.ready();
             await db.execute(
-                "UPDATE pinned_groups SET name = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
-                [id, trimmed]
+                "UPDATE pinned_groups SET name = $2, description = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+                [id, trimmed, desc]
             );
         },
 

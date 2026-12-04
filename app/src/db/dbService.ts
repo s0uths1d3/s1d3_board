@@ -208,6 +208,12 @@ class DatabaseService {
         return this.pinnedClip.deletePinnedClip(id);
     }
 
+    /** 移动单条常用剪贴项到指定分组（拖拽跨组移动） */
+    public async movePinnedClipToGroup(id: number, groupId: number): Promise<void> {
+        await this.ensureDbInitialized();
+        return this.pinnedClip.movePinnedClipToGroup(id, groupId);
+    }
+
     // ===== 常用剪贴分组 =====
 
     /** 分组列表（按 sort_order 升序，含各组条目数） */
@@ -216,14 +222,14 @@ class DatabaseService {
         return this.pinnedClip.listPinnedGroups();
     }
 
-    public async createPinnedGroup(name: string): Promise<PinnedGroup> {
+    public async createPinnedGroup(name: string, description?: string): Promise<PinnedGroup> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.createPinnedGroup(name);
+        return this.pinnedClip.createPinnedGroup(name, description);
     }
 
-    public async renamePinnedGroup(id: number, name: string): Promise<void> {
+    public async renamePinnedGroup(id: number, name: string, description?: string): Promise<void> {
         await this.ensureDbInitialized();
-        return this.pinnedClip.renamePinnedGroup(id, name);
+        return this.pinnedClip.renamePinnedGroup(id, name, description);
     }
 
     public async reorderPinnedGroups(orderedIds: number[]): Promise<void> {

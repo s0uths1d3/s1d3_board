@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import type { PinnedGroup } from '~/src/entities';
+import type { PinnedClip, PinnedGroup } from '~/src/entities';
 import clipboardService from '~/src/db/dbService';
 import { DEFAULT_PINNED_GROUP_ID, setActivePinnedGroupId } from '~/src/pinned/activeGroup';
 import { notifyIsland } from '~/composables/useCopyIsland';
@@ -19,6 +19,9 @@ export const activeGroupId = ref<number>(DEFAULT_PINNED_GROUP_ID);
 export const groupsLoading = ref(false);
 /** 分组管理面板是否打开：打开期间单键切组停用（避免输入分组名时误触发） */
 export const groupManagerOpen = ref(false);
+/** 正在被长按拖拽的常用剪贴项（null = 无拖拽）：分组胶囊据此高亮为可放置目标，
+ *  并在拖拽松手落点命中胶囊时把该项移动到对应分组（跨组拖拽移动） */
+export const draggingPinnedClip = ref<PinnedClip | null>(null);
 
 export const activeGroup = computed(
   () => groups.value.find((g) => g.id === activeGroupId.value) ?? groups.value[0],
@@ -113,12 +116,12 @@ export async function cyclePinnedGroup(): Promise<void> {
   await switchPinnedGroup(next.id);
 }
 
-/** 新建分组并立即切换；名称为空由调用方校验 */
-export async function createPinnedGroup(name: string): Promise<PinnedGroup | null> {
+/** 新建分组并立即切换；名称为空由调用方校验；描述可选（胶囊 hover 提示展示） */
+export async function createPinnedGroup(name: string, description?: string): Promise<PinnedGroup | null> {
   const trimmed = name.trim();
   if (!trimmed) return null;
   try {
-    const created = await clipboardService.createPinnedGroup(trimmed);
+    const created = await clipboardService.createPinnedGroup(trimmed, description);
     await refreshGroups();
     if (created.id > 0) await switchPinnedGroup(created.id, { silent: true });
     return created;
@@ -129,12 +132,12 @@ export async function createPinnedGroup(name: string): Promise<PinnedGroup | nul
   }
 }
 
-/** 重命名分组 */
-export async function renamePinnedGroup(id: number, name: string): Promise<boolean> {
+/** 重命名分组（可同时更新可选描述） */
+export async function renamePinnedGroup(id: number, name: string, description?: string): Promise<boolean> {
   const trimmed = name.trim();
   if (!trimmed) return false;
   try {
-    await clipboardService.renamePinnedGroup(id, trimmed);
+    await clipboardService.renamePinnedGroup(id, trimmed, description);
     await refreshGroups();
     return true;
   } catch (e) {
@@ -196,6 +199,24 @@ export async function deletePinnedGroup(
 /** 触发常用剪贴列表刷新（导入数据等外部变更后调用；未挂载时为空操作） */
 export async function refreshPinnedList(): Promise<void> {
   await refreshHandler?.();
+}
+
+/** 拖拽移动：把常用剪贴项移动到目标分组（落到当前分组视为无效拖放，静默返回）。
+ *  成功后刷新分组计数 + 重查列表（原分组视图移除该项），灵动岛反馈结果。 */
+export async function movePinnedClipToGroup(id: number, groupId: number): Promise<boolean> {
+  if (groupId === activeGroupId.value) return false;
+  const { t } = useI18n();
+  try {
+    await clipboardService.movePinnedClipToGroup(id, groupId);
+    await refreshGroups();
+    await refreshHandler?.();
+    notifyIsland({ kind: 'success', text: t('clip.pinned_moved_to_group', { name: groups.value.find(g => g.id === groupId)?.name ?? '' }) });
+    return true;
+  } catch (e) {
+    console.error('移动常用剪贴到分组失败:', e);
+    notifyIsland({ kind: 'error', text: t('clip.pinned_move_to_group_failed') });
+    return false;
+  }
 }
 
 /**

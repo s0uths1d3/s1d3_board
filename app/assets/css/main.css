@@ -370,8 +370,9 @@ body.note-drag-selecting * {
   color: rgb(var(--tip-text));
   font-size: 12px;
   line-height: 1.5;
-  /* 长文案自动换行完整展示（不截断省略）；短文案仍保持单行紧凑 */
-  white-space: normal;
+  /* 长文案自动换行完整展示（不截断省略）；\n 显式换行支持两行提示（名称 + 描述）；
+     短文案仍保持单行紧凑 */
+  white-space: pre-line;
   overflow-wrap: break-word;
   border: 1px solid rgb(var(--c-gold) / 0.45);
   box-shadow: 0 6px 20px rgb(var(--c-shadow) / 0.3);

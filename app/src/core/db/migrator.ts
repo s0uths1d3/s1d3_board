@@ -106,16 +106,17 @@ const CANONICAL_TABLES: string[] = [
         updated_at text DEFAULT CURRENT_TIMESTAMP
     )
 `,
-    // 常用剪贴分组表（对应 Rust v24）
+    // 常用剪贴分组表（对应 Rust v24 + v25 description 列）
     `
     CREATE TABLE IF NOT EXISTS pinned_groups
     (
-        id         INTEGER PRIMARY KEY AUTOINCREMENT,
-        name       TEXT NOT NULL,
-        sort_order INTEGER NOT NULL DEFAULT 0,
-        is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        sort_order  INTEGER NOT NULL DEFAULT 0,
+        is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+        created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at  TEXT DEFAULT CURRENT_TIMESTAMP
     )
 `,
 ];
@@ -156,6 +157,12 @@ export function runDatabaseMigrations(conn: DatabaseConnection): Promise<void> {
                 console.warn('[db] 兜底建索引失败:', e);
             }
         }
+        // v25 列兜底（幂等）：线上实测存在「运行旧可执行文件 → Rust 迁移链停在不带该列的
+        // 旧版本」（_sqlx_migrations 停在 v6），CREATE TABLE IF NOT EXISTS 对已存在的表
+        // 不会补列。列已存在时 ALTER 报 duplicate column，吞掉即可
+        try {
+            await db.execute("ALTER TABLE pinned_groups ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+        } catch { /* 列已存在（Rust v25 已迁移或重复兜底）：忽略 */ }
         // 默认分组播种（幂等：已有分组时不插入）
         try {
             await db.execute(`
