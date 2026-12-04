@@ -31,7 +31,9 @@ export function stubDb(mapSelect?: (sql: string, params?: unknown[]) => unknown[
 
 /** 用桩库建立一次性连接（Database.load 只被本次消费；connection 内部缓存复用） */
 export async function connWith(stub: unknown): Promise<DatabaseConnection> {
-    vi.mocked(Database.load).mockImplementationOnce(
+    // 直接替换 load 属性（而非 mockImplementationOnce）：vi.resetModules 后 mock 工厂
+    // 重建的模块实例可能丢失 vi.fn 包装，属性赋值对两种形态都生效
+    (Database as unknown as { load: unknown }).load = vi.fn(
         async () => stub as unknown as Awaited<ReturnType<typeof Database.load>>,
     );
     return createDatabaseConnection();

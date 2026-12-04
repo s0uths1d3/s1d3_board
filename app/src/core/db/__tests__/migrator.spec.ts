@@ -30,11 +30,13 @@ describe('migrator', () => {
         expect(executes.some((c: RecordedCall) => c.sql.includes('CREATE INDEX IF NOT EXISTS idx_clip_updated'))).toBe(true);
         expect(executes.some((c: RecordedCall) => c.sql.includes("INSERT INTO pinned_groups") && c.sql.includes('WHERE NOT EXISTS'))).toBe(true);
 
-        // 不再兼容旧数据：无补列 / 无重建 / 无 PRAGMA 探测 / 无遗留备份与图片迁移
-        expect(executes.some((c: RecordedCall) => c.sql.includes('ALTER TABLE'))).toBe(false);
+        // 不再兼容旧数据：无重建 / 无 PRAGMA 探测 / 无遗留备份与图片迁移
         expect(executes.some((c: RecordedCall) => c.sql.includes('DROP TABLE'))).toBe(false);
         expect(executes.some((c: RecordedCall) => c.sql.includes('PRAGMA'))).toBe(false);
         expect(executes.some((c: RecordedCall) => c.sql.includes('clipboard_v18') || c.sql.includes('clipboard_fix') || c.sql.includes('clear_backup'))).toBe(false);
+        // 唯一的 ALTER：v25 列兜底（旧可执行文件迁移链停更时补 description 列）
+        expect(executes.some((c: RecordedCall) => c.sql.includes("ALTER TABLE pinned_groups ADD COLUMN description"))).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql.includes('ALTER TABLE') && !c.sql.includes('pinned_groups'))).toBe(false);
 
         // 幂等 once：第二次调用不重复执行
         const firstCount = executes.length;
