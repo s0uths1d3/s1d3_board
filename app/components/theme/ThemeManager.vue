@@ -208,26 +208,6 @@ function onQuickStart(anchors: ThemeAnchors): void {
   notify(t('theme.quick_start_loaded'));
 }
 
-async function onApply(): Promise<void> {
-  if (!canApply.value) {
-    notify(t('theme.apply_blocked'), 'error');
-    return;
-  }
-  const anchors = { ...readable.value.anchors };
-  draft.bg = anchors.bg;
-  draft.accent = anchors.accent;
-  draft.ink = anchors.ink;
-  // 手动点「应用」时取消待执行的实时应用，避免重复写入
-  if (liveTimer) {
-    clearTimeout(liveTimer);
-    liveTimer = null;
-  }
-  liveEditing.value = false;
-  await applyAnchors(anchors);
-  loadedId = WORKING_THEME_ID;
-  notify(t('theme.apply_done'));
-}
-
 async function onSaveTemplate(): Promise<void> {
   if (!canApply.value) {
     notify(t('theme.apply_blocked'), 'error');
@@ -311,7 +291,7 @@ async function confirmDelete(): Promise<void> {
       </div>
     </section>
 
-    <!-- 预览 + 对比度 + 应用 -->
+    <!-- 预览 + 对比度（锚点编辑经实时应用链路生效，无需手动应用按钮） -->
     <section>
       <div class="mb-1.5 text-xs text-ink-soft">{{ t('theme.preview_label') }}</div>
       <ThemePreview :tokens="previewTokens" />
@@ -319,28 +299,16 @@ async function confirmDelete(): Promise<void> {
       <p v-if="corrected" class="mt-1.5 text-[11px] text-ink-faint">{{ t('theme.auto_corrected') }}</p>
       <p v-if="!readable.ok" class="mt-1.5 text-[11px] text-danger">{{ t('theme.apply_blocked') }}</p>
 
-      <!-- 对比度徽章与应用按钮同行：徽章居左，应用按钮居右 -->
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <span
-              v-for="chip in chips"
-              :key="chip.key"
-              class="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] tabular-nums"
-              :class="chip.pass ? 'border-line text-ink-soft' : 'border-danger/60 text-danger'"
-          >
-            <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: chip.color }" />
-            {{ chip.label }} {{ chip.ratio.toFixed(2) }}:1
-          </span>
-        </div>
-        <button
-            type="button"
-            class="rounded-xl px-4 py-2 text-xs font-medium shadow-soft transition-all duration-300 ease-soft hover:-translate-y-0.5 hover:shadow-float disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none"
-            :style="{ backgroundColor: previewTokens.accent, color: previewTokens.onAccent }"
-            :disabled="!canApply"
-            @click="onApply"
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <span
+            v-for="chip in chips"
+            :key="chip.key"
+            class="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] tabular-nums"
+            :class="chip.pass ? 'border-line text-ink-soft' : 'border-danger/60 text-danger'"
         >
-          {{ t('theme.apply') }}
-        </button>
+          <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: chip.color }" />
+          {{ chip.label }} {{ chip.ratio.toFixed(2) }}:1
+        </span>
       </div>
     </section>
 
