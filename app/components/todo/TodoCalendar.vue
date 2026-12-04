@@ -284,7 +284,7 @@ const detailLunar = computed(() => lunarDayInfo(ymdToDate(selectedDate.value)))
       <div
           v-for="cell in cells"
           :key="cell.key"
-          class="flex min-h-0 flex-col overflow-hidden rounded-xl border p-1.5 transition-all"
+          class="flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-xl border p-1.5 transition-all"
           :class="[
             cell.inMonth ? 'border-accent/40 bg-secondary/20' : 'border-transparent opacity-35',
             cell.isToday ? 'border-gold/70 bg-gold/10' : '',
