@@ -8,6 +8,10 @@ import { isElementDragging } from "~/src/core/dragState";
 const HOLD_REPEAT_DELAY_MS = 500;
 /** 长按重复：之后的连续切换节拍（过快会导致看不清当前分组） */
 const HOLD_REPEAT_INTERVAL_MS = 350;
+/** 长按重复：节拍活性校验——物理键按住期间系统持续上报自动重复 keydown（约 30 次/秒），
+ *  以此作为「键仍在按住」的活信号；信号超时（键已松开/焦点异常）节拍自停，
+ *  不依赖 keyup 事件必达 */
+const HOLD_REPEAT_STALE_MS = 600;
 /** 长按重复：安全上限（防止 Released 事件丢失时无限切换） */
 const HOLD_REPEAT_MAX_MS = 10000;
 
@@ -18,6 +22,8 @@ interface HoldRepeatState {
     cap?: ReturnType<typeof setTimeout>;
     /** 上一拍命令是否仍在执行：避免慢命令叠加造成切换错乱 */
     busy?: boolean;
+    /** 最近一次自动重复 keydown / Pressed 的时间戳（活信号） */
+    lastRepeatAt?: number;
 }
 
 export class ShortcutManager {
@@ -41,13 +47,20 @@ export class ShortcutManager {
 
     /**
      * 开始长按重复：首次触发由调用方立即执行，这里只负责"按住后"的连续触发。
-     * 延迟 HOLD_REPEAT_DELAY_MS 后按 HOLD_REPEAT_INTERVAL_MS 节拍重复，松开主键即停止。
+     * 延迟 HOLD_REPEAT_DELAY_MS 后按 HOLD_REPEAT_INTERVAL_MS 节拍重复；每拍先做
+     * 活性校验（自动重复 keydown 流停止 = 键已松开）再执行，松开即停不依赖 keyup。
+     * 复用已有占位状态（首按触发后、startHoldRepeat 前到达的系统重复不再逐个透发）。
      */
     private startHoldRepeat(config: ShortcutConfig): void {
-        this.stopHoldRepeat(config.id);
-        const state: HoldRepeatState = {};
-        state.timeout = setTimeout(() => {
+        const state = this.holdTimers.get(config.id) ?? {};
+        state.lastRepeatAt = Date.now();
+        state.timeout ??= setTimeout(() => {
             state.interval = setInterval(() => {
+                // 活性校验：自动重复流已停（键松开/焦点丢失）→ 自停
+                if (Date.now() - (state.lastRepeatAt ?? 0) > HOLD_REPEAT_STALE_MS) {
+                    this.stopHoldRepeat(config.id);
+                    return;
+                }
                 // 串行化：上一拍未完成时跳过本拍，避免命令堆积导致分组切换顺序错乱
                 if (state.busy) return;
                 state.busy = true;
@@ -115,8 +128,16 @@ export class ShortcutManager {
                     this.stopHoldRepeat(config.id);
                     return;
                 }
-                // 长按期间若系统重复上报 Pressed，交给定时器驱动，避免双倍切换
-                if (config.holdRepeat && this.isHolding(config.id)) return;
+                // 长按期间若系统重复上报 Pressed：刷新活信号并交给定时器驱动，避免双倍切换
+                if (config.holdRepeat && this.isHolding(config.id)) {
+                    const st = this.holdTimers.get(config.id);
+                    if (st) st.lastRepeatAt = Date.now();
+                    return;
+                }
+                if (config.holdRepeat) {
+                    // 先占位进入 holding：首拍前（命令 await 期间）到达的系统重复不再逐个透发
+                    this.holdTimers.set(config.id, { lastRepeatAt: Date.now() });
+                }
                 await this.triggerCommand(config, event as { state: 'Pressed' | 'Released' });
                 if (config.holdRepeat) this.startHoldRepeat(config);
             });
@@ -196,8 +217,16 @@ export class ShortcutManager {
                     e.preventDefault();
                     e.stopPropagation();
                     e.stopImmediatePropagation();
-                    // 已进入长按重复：忽略系统自动重复的 keydown（重复触发由定时器统一节拍）
-                    if (config.holdRepeat && this.isHolding(config.id)) return;
+                    // 已进入长按重复：刷新活信号并忽略系统自动重复的 keydown（重复触发由定时器统一节拍）
+                    if (config.holdRepeat && this.isHolding(config.id)) {
+                        const st = this.holdTimers.get(config.id);
+                        if (st) st.lastRepeatAt = Date.now();
+                        return;
+                    }
+                    if (config.holdRepeat) {
+                        // 先占位进入 holding：首拍前（命令 await 期间）到达的系统自动重复不再逐个透发
+                        this.holdTimers.set(config.id, { lastRepeatAt: Date.now() });
+                    }
                     await this.triggerCommand(config, { state: 'Pressed' });
                     if (config.holdRepeat) this.startHoldRepeat(config);
                 } else if (pressedKey === 'arrowup' || pressedKey === 'arrowdown') {
@@ -207,15 +236,26 @@ export class ShortcutManager {
             };
             window.addEventListener('keydown', handler);
             this.localHandlers.push(() => window.removeEventListener('keydown', handler));
-            // 长按重复：监听主键松开即停止（只认主键，松开修饰键不停止——与全局 Released 语义一致）
+            // 长按重复：组合键任一部分松开即停止（主键或修饰键）。按住 Ctrl+→ 连切时
+            // 松开 Ctrl、只留方向键按住，组合已不完整——继续连切不符合直觉。
+            // keyup 事件自带当时的修饰键按住状态，据此判定组合是否完整
             if (config.holdRepeat) {
-                const releaseKey = (config.key.split('+').pop() ?? '').trim().toLowerCase();
+                const parts = config.key.split('+').map((p) => p.trim().toLowerCase()).filter(Boolean);
+                const releaseKey = parts.pop() ?? '';
                 const releaseIsDigit = /^[0-9]$/.test(releaseKey);
+                const wantsCtrl = parts.includes('ctrl') || parts.includes('control') || parts.includes('command');
+                const wantsAlt = parts.includes('alt');
+                const wantsShift = parts.includes('shift');
                 const upHandler = (e: KeyboardEvent) => {
-                    const matched = releaseIsDigit
+                    const released = (e.key ?? '').toLowerCase();
+                    const mainReleased = releaseIsDigit
                         ? (e.code ?? '').toLowerCase() === `digit${releaseKey}`
-                        : e.key.toLowerCase() === releaseKey;
-                    if (matched) this.stopHoldRepeat(config.id);
+                        : released === releaseKey;
+                    const modReleased =
+                        (wantsCtrl && !(e.ctrlKey || e.metaKey)) ||
+                        (wantsAlt && !e.altKey) ||
+                        (wantsShift && !e.shiftKey);
+                    if (mainReleased || modReleased) this.stopHoldRepeat(config.id);
                 };
                 window.addEventListener('keyup', upHandler);
                 this.localHandlers.push(() => window.removeEventListener('keyup', upHandler));

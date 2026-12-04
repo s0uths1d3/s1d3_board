@@ -108,13 +108,17 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         enabled: true
     },
     {
+        // 切换标签：holdRepeat 接管长按连发——系统键重复率（约 30 次/秒）下人眼无法
+        // 跟上每一次切换；改为首按立即生效，500ms 后按 350ms/拍受控连发（与 Ctrl+G
+        // 连切分组同一节拍），松开方向键即停
         id: 'switch_prev_tab',
         key: 'Control+ArrowLeft',
         defaultKey: 'Control+ArrowLeft',
         scope: 'local',
         command: switchPrevTabCommand,
         title: 'shortcut.switch_prev_tab',
-        enabled: true
+        enabled: true,
+        holdRepeat: true
     },
     {
         id: 'switch_next_tab',
@@ -123,7 +127,8 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
         scope: 'local',
         command: switchNextTabCommand,
         title: 'shortcut.switch_next_tab',
-        enabled: true
+        enabled: true,
+        holdRepeat: true
     },
     {
         id: 'delete_item',
