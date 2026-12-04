@@ -73,6 +73,13 @@ const noteStyle = computed(() => {
   }
 })
 
+/** 跟随横条配色：横条悬浮在主窗口/桌面上，default 配色的半透明底（8c≈55%）会让
+ *  底下内容透出来糊住文字——近实色化（96% 底 / 88% 描边）保证可读，色相仍随便签配色 */
+const followNoteStyle = computed(() => ({
+  backgroundColor: String(noteStyle.value.backgroundColor).slice(0, 7) + 'f5',
+  borderColor: String(noteStyle.value.borderColor).slice(0, 7) + 'e0',
+}))
+
 /** 拉取便签（3s 轮询 + 签名去重：主窗口的编辑/改色在此窗口近实时同步） */
 let lastSig = ''
 async function load() {
@@ -220,16 +227,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
        窗口即便签本身（无导航/标题栏），顶部细把手行负责拖动 -->
   <div class="flex h-screen items-stretch" :class="following ? 'p-2' : 'p-1.5'">
     <!-- 跟随态（拖出钉桌移动中）：迷你横条，与主窗口拖动幽灵卡同款（金钉 + 首行截断、
-         轻阴影微倾斜）；窗口已被主窗口切成横条尺寸，松手/拖回由主窗口收尾 -->
+         轻阴影）；窗口已被主窗口切成横条尺寸，松手/拖回由主窗口收尾 -->
     <div v-if="following" class="flex min-h-0 min-w-0 w-full items-center justify-center">
       <div
           v-if="note"
-          class="note-ghost-in flex max-w-[92%] rotate-3 scale-95 items-center gap-1.5 rounded-xl border px-3 py-2 opacity-90 shadow-float"
-          :style="noteStyle"
+          class="note-ghost-in flex max-w-[92%] items-center gap-1.5 rounded-xl border px-3 py-2 shadow-float"
+          :style="followNoteStyle"
           @pointerup="emitDragUp"
       >
         <svg class="h-3.5 w-3.5 shrink-0 text-gold" fill="currentColor" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>
-        <span class="min-w-0 truncate text-xs text-ink">{{ ghostLine }}</span>
+        <span class="min-w-0 truncate text-sm text-ink">{{ ghostLine }}</span>
       </div>
     </div>
 
@@ -258,7 +265,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             @mousedown.stop
             @click="closeWindow"
         >
-          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="ico ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         </button>
@@ -313,7 +320,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <!-- 便签不存在（坏 id / 已彻底删除）：居中缺失态，由用户手动关窗 -->
         <div v-if="loaded && !note" class="flex h-full flex-col items-center justify-center gap-2 text-center">
-          <svg class="h-8 w-8 text-ink-faint/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="ico ico-float h-8 w-8 text-ink-faint/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
           <p class="text-xs text-ink-faint">{{ t('note.pin_missing') }}</p>

@@ -530,6 +530,15 @@ ALTER TABLE pinned_clip ADD COLUMN group_id INTEGER NOT NULL DEFAULT 1;
 
 CREATE INDEX IF NOT EXISTS idx_pinned_group ON pinned_clip (group_id, sort_order);
                             "#
+                        },
+                        Migration {
+                            version: 25,
+                            description: "Add pinned_groups.description (optional group tooltip description)",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 分组可选描述：分组管理面板可编辑，分组胶囊 hover 提示第二行展示
+ALTER TABLE pinned_groups ADD COLUMN description TEXT NOT NULL DEFAULT '';
+                            "#
                         }
     ]
 }

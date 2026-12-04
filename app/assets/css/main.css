@@ -272,18 +272,83 @@ body::after {
   }
   /* 圆形操作钮（等尺寸 + 圆形 + 内容居中）：搜索行/列表行工具按钮的统一形态，
      配合 btn-soft 提供配色与悬停态；24px 紧凑尺寸适配搜索行的多按钮排布，
-     调用方以 p-0 / p-1 决定内容留白（16px 图标 + p-1 恰好占满） */
+     调用方以 p-0 / p-1 决定内容留白（16px 图标 + p-1 恰好占满）。
+     点击反馈：200ms 过渡 + 按压缩放（150-200ms 窗口内完成，无卡顿） */
   .btn-circle {
-    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full;
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-soft active:scale-90;
   }
   /* 幽灵图标钮（对齐顶部导航 nav-tab 的视觉语言：无边框纯图标 + rounded-lg，
-     激活态金色 / 非激活灰、hover 提亮；暂不引入 NavMotionIcon 分层动画） */
+     激活态金色 / 非激活灰、hover 提亮；暂不引入 NavMotionIcon 分层动画）。
+     点击反馈：同 btn-circle（200ms + 按压缩放） */
   .icon-ghost {
-    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-all duration-300 ease-soft;
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-all duration-200 ease-soft active:scale-90;
   }
+  /* 静态徽章图标（收藏/文件/二维码）：见文件尾部无层级规则（需覆盖 utilities 层的 opacity-*） */
   .btn-gold {
     @apply rounded-xl bg-gold px-4 py-2 text-sm font-medium text-on-gold transition-all duration-300 ease-soft hover:bg-gold-soft hover:shadow-float;
   }
+
+  /* ===== SVG 图标专属 hover 动效库 =====
+     按图标语义挂变体类（.ico-*），悬停触发"专属"动效而非通用缩放：
+     - 过渡 250ms ease-in-out（200-350ms 窗口中部），仅 transform/opacity，零重排
+     - 触发上下文：悬停图标所在的可交互容器（button/a/[role=button]）即触发，
+       图标是按钮视觉主体的场景；图标独立可点且与其它图标共享同一按钮时
+       （如 DatePicker 触发器里的清除 X），用 .ico-self 前缀改为仅图标自身悬停触发
+     - 移出沿同一条 transition 回落，无断层/跳变；变体语义见各条注释 */
+  .ico,
+  .ico-self {
+    /* 覆盖 transform 与四个独立变换属性（Tailwind v4 的 rotate、scale 等走独立属性），
+       确保既有 rotate-180 展开态与 hover 变体都能平滑过渡 */
+    transition: transform 0.25s ease-in-out, rotate 0.25s ease-in-out, translate 0.25s ease-in-out, scale 0.25s ease-in-out, opacity 0.25s ease-in-out;
+  }
+
+  :is(button, a, label, [role='button']):hover .ico-plus { transform: rotate(90deg); }
+  .ico-self.ico-plus:hover { transform: rotate(90deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-rot { transform: rotate(180deg); }
+  .ico-self.ico-rot:hover { transform: rotate(180deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-rot-rev { transform: rotate(-180deg); }
+  .ico-self.ico-rot-rev:hover { transform: rotate(-180deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-trash { transform: rotate(-12deg) scale(1.1); }
+  .ico-self.ico-trash:hover { transform: rotate(-12deg) scale(1.1); }
+
+  :is(button, a, label, [role='button']):hover .ico-chev { transform: translateY(1.5px); }
+  .ico-self.ico-chev:hover { transform: translateY(1.5px); }
+
+  :is(button, a, label, [role='button']):hover .ico-cal { transform: translateY(-2px) rotate(-8deg); }
+  .ico-self.ico-cal:hover { transform: translateY(-2px) rotate(-8deg); }
+
+  :is(button, a, label, [role='button']):hover .ico-sort { transform: translateY(-2px); }
+  .ico-self.ico-sort:hover { transform: translateY(-2px); }
+
+  :is(button, a, label, [role='button']):hover .ico-zoom { transform: scale(1.15); }
+  .ico-self.ico-zoom:hover { transform: scale(1.15); }
+
+  :is(button, a, label, [role='button']):hover .ico-list { transform: translateX(2px); }
+  .ico-self.ico-list:hover { transform: translateX(2px); }
+
+  :is(button, a, label, [role='button']):hover .ico-tag { transform: rotate(-8deg) scale(1.05); }
+  .ico-self.ico-tag:hover { transform: rotate(-8deg) scale(1.05); }
+
+  :is(button, a, label, [role='button']):hover .ico-x { transform: rotate(90deg) scale(1.1); }
+  .ico-self.ico-x:hover { transform: rotate(90deg) scale(1.1); }
+
+  :is(button, a, label, [role='button']):hover .ico-pin { transform: rotate(-15deg) scale(1.08); }
+  .ico-self.ico-pin:hover { transform: rotate(-15deg) scale(1.08); }
+
+  :is(button, a, label, [role='button']):hover .ico-sparkle { transform: rotate(15deg) scale(1.1); }
+  .ico-self.ico-sparkle:hover { transform: rotate(15deg) scale(1.1); }
+
+  :is(button, a, label, [role='button']):hover .ico-arrow-l { transform: translateX(-2px); }
+  .ico-self.ico-arrow-l:hover { transform: translateX(-2px); }
+
+  :is(button, a, label, [role='button']):hover .ico-arrow-r { transform: translateX(2px); }
+  .ico-self.ico-arrow-r:hover { transform: translateX(2px); }
+
+  /* 空状态插画等独立图形：仅悬停图形自身时轻浮起（无按钮上下文） */
+  .ico-float:hover { transform: translateY(-4px); }
 }
 
 /* ===== 便签拖动期间全局禁选（StickyNoteItem 按住时给 body 挂类）=====
@@ -305,8 +370,9 @@ body.note-drag-selecting * {
   color: rgb(var(--tip-text));
   font-size: 12px;
   line-height: 1.5;
-  /* 长文案自动换行完整展示（不截断省略）；短文案仍保持单行紧凑 */
-  white-space: normal;
+  /* 长文案自动换行完整展示（不截断省略）；\n 显式换行支持两行提示（名称 + 描述）；
+     短文案仍保持单行紧凑 */
+  white-space: pre-line;
   overflow-wrap: break-word;
   border: 1px solid rgb(var(--c-gold) / 0.45);
   box-shadow: 0 6px 20px rgb(var(--c-shadow) / 0.3);
@@ -483,6 +549,35 @@ body.note-drag-selecting * {
 }
 .note-pop-in {
   animation: note-pop-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ===== 收藏切换弹性 pop：星标 v-if/v-else 换节点时自动重放（点击瞬间 200ms 内完成，
+   过冲回弹用 spring 曲线，避免线性缩放的生硬感） ===== */
+@keyframes icon-pop {
+  0% {
+    transform: scale(0.5);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.icon-pop {
+  animation: icon-pop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ===== 静态徽章图标（收藏/文件/二维码）：随所在剪贴板行 hover 柔和放大 + 提亮 =====
+   置于 @layer 之外：无层级样式优先于 utilities 层，hover 的 opacity:1 才能覆盖
+   qr 徽章常态的 opacity-60；不响应点击，仅作为行悬停的次级视觉反馈 */
+.badge-icon {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+  will-change: transform;
+}
+.list-row:hover .badge-icon {
+  transform: scale(1.1);
+  opacity: 1;
 }
 
 /* ===== 便签拖动重排（TransitionGroup name=note）：FLIP 让位/落位动画 ===== */

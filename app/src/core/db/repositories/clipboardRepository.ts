@@ -487,6 +487,12 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats }: {
                     }
                     conds.push(parts.length === 1 ? parts[0]! : `(${parts.join(' OR ')})`);
                 }
+                // 无搜索词时的纯类型限定：groups 为空时上面的循环体不执行，
+                // 类型条件会完全丢失（表现为「已筛选: 文本」却返回全部类型）——
+                // 此时仅按所选类型过滤，不叠加内容匹配
+                if (groups.length === 0) {
+                    conds.push(`(${condsByType.map(([typeSql]) => typeSql).join(' OR ')})`);
+                }
             } else {
                 // 默认（全部）：文本/富文本条目按内容匹配、图片条目按二维码识别结果匹配，
                 // 组内任一模式命中任一字段即可（OR），组间 AND；搜索词按字面匹配（转义/大小写语义由 matcher 决定）

@@ -4,6 +4,8 @@ import { availableMonitors, cursorPosition, getCurrentWindow } from '@tauri-apps
 import { listen, emit, emitTo, type UnlistenFn } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { writeText } from 'tauri-plugin-clipboard-api';
+import { register as registerGlobalShortcut, unregister as unregisterGlobalShortcut } from '@tauri-apps/plugin-global-shortcut';
+import { saveClipboardTextExplicit, suppressUseCountBump } from '../../clipboard/clipboardListener';
 import { parseClipItem } from '../../smart-clip/smartClip';
 import { describeClipboardReadError, pickSelectedRingContent, resolveClipboardSource } from '../../smart-clip/clipboardSource';
 import { planAnalysis, type AnalysisOutcome, type AnalysisPlan } from '../../smart-clip/analysis';
@@ -44,6 +46,16 @@ interface RingSession {
 let ring: RingSession | null = null;
 /** 开环流程进行中（含读剪贴板、建窗握手等 await）：期间的连按必须忽略，避免并发建环 */
 let opening = false;
+/** 当前环盘的内容源与 overlay label：长按 Ctrl+B 强制刷新时重分析/重投递用 */
+let ringContent = '';
+let ringLabel = '';
+
+// ===== 待粘贴武装（Enter 加入剪贴板后的接力交互） =====
+// 环内 Enter 只写剪贴板并关环；随后在目标应用里按一次回车即把该内容插入当前
+// 激活输入框（模拟 Ctrl+V，原生粘贴 = 光标处插入，不覆盖已有输入）。
+const PASTE_ARM_TIMEOUT_MS = 15000;
+let pasteArmed = false;
+let pasteArmTimer: ReturnType<typeof setTimeout> | null = null;
 
 export class BubbleToggleCommand implements Command {
   async execute(event?: { state: string }): Promise<void> {
@@ -84,10 +96,13 @@ async function safeUnlisten(u: UnlistenFn): Promise<void> {
   try { await u(); } catch { /* ignore */ }
 }
 
-/** 整体关闭：销毁 overlay + 解绑监听（幂等，重入安全） */
+/** 整体关闭：销毁 overlay + 解绑监听 + 解除待粘贴武装（幂等，重入安全） */
 async function closeRing(): Promise<void> {
   const current = ring;
   ring = null;
+  ringContent = '';
+  ringLabel = '';
+  void disarmPendingPaste();
   // 解除主窗口失焦自动隐藏的豁免（app.vue tryHideMainWindow 据此跳过连带隐藏）
   (window as any).__ringActive = false;
   if (!current) return;
@@ -149,6 +164,19 @@ function aiErrIslandText(raw: string): string {
   return c.detail ? t(`island.ai_err_${c.kind}`, { error: c.detail }) : t(`island.ai_err_${c.kind}`);
 }
 
+/** AI 跳过原因 → 灵动岛提示文案（开环预判与强制刷新共用） */
+function skipIslandText(o: Extract<AnalysisOutcome, { type: 'skipped' }>): string {
+  const { t } = useI18n();
+  return o.reason === 'not_configured'
+    ? t('island.ai_not_configured')
+    : o.reason === 'too_long'
+      ? t('island.ai_skipped_long', { n: o.maxChars ?? 1000 })
+      // 过短必须带上实际字数：用户能立刻判断「被分析的是不是我以为的那段内容」
+      : o.reason === 'too_short'
+        ? t('island.ai_skipped_too_short', { n: o.chars ?? 0 })
+        : t(`island.ai_skipped_${o.reason}`);
+}
+
 /**
  * 阶段一（本地拆分）：按预判分流立刻弹首屏岛；解析**本次唯一内容源**（按下瞬间的
  * 系统剪贴板），缓存命中的 AI 产出同步并入（阶段一即得最终片段）。
@@ -159,16 +187,6 @@ async function parseRingSegments(
   plan: AnalysisPlan | null,
 ): Promise<{ segments: RingSegment[]; parseError?: string }> {
   const { t } = useI18n();
-  const skipIslandText = (o: Extract<AnalysisOutcome, { type: 'skipped' }>): string =>
-    o.reason === 'not_configured'
-      ? t('island.ai_not_configured')
-      : o.reason === 'too_long'
-        ? t('island.ai_skipped_long', { n: o.maxChars ?? 1000 })
-        // 过短必须带上实际字数：用户能立刻判断「被分析的是不是我以为的那段内容」
-        : o.reason === 'too_short'
-          ? t('island.ai_skipped_too_short', { n: o.chars ?? 0 })
-          : t(`island.ai_skipped_${o.reason}`);
-
   // 功能状态（含两个 AI 开关全关）一律经灵动岛如实告知，不静默
   if (plan?.type === 'skipped') notifyIsland({ kind: 'info', text: skipIslandText(plan.outcome) });
   else if (plan?.type === 'cached') notifyIsland({ kind: 'success', text: t('island.ai_done') });
@@ -207,6 +225,8 @@ async function parseRingSegments(
  * 推数据 → 显示取焦 → 阶段二 AI。全程纪元校验，环被关闭即中止。
  */
 async function openRing(contentOverride?: string): Promise<void> {
+  // 重新开环即放弃上一次的待粘贴武装（用户回到环盘浏览，回车恢复系统原语义）
+  void disarmPendingPaste();
   // 内容源优先级（设计文档 §24）：
   //   1. contentOverride：右键「AI 分析本条」，用户点名条目；
   //   2. 主窗口可见且选中了文本/富文本行：分析「当前选中项」（不是列表第一项，也不是剪贴板旧内容）；
@@ -241,10 +261,12 @@ async function openRing(contentOverride?: string): Promise<void> {
     }
   }
   const ts = Date.now();
+  ringContent = content;
   // 环活跃期间豁免主窗口失焦自动隐藏（app.vue），并收掉已显示的主窗口 tooltip
   (window as any).__ringActive = true;
   void emit('tooltip:hide').catch(() => {});
   const label = `clipboard-bubble-ring-${ts}`;
+  ringLabel = label;
   (window as any).__childOpeningUntil = Date.now() + 600;
 
   // 预判先行（毫秒级，无 AI 成本）：按下瞬间定分流去向；预判异常按无 AI 链路降级
@@ -291,6 +313,8 @@ async function openRing(contentOverride?: string): Promise<void> {
     ring!.unlisteners.push(un);
   };
   await on('ring:paste-req', (p) => void pasteRing(p));
+  await on('ring:copy-req', (p) => void copyRing(p));
+  await on('ring:refresh-req', () => void refreshRing());
   await on('ring:close', () => void closeRing());
   await on('ring:habit', (p) => recordHabit(p));
   if (!epochAlive(ts)) return;
@@ -390,6 +414,115 @@ async function pasteRing(req: RingIntent): Promise<void> {
   }
   void recordPaste(text, extractorId).catch(() => {});
   if (extractorId === 'ai-analysis') void recordAiAdoption().catch(() => {});
+}
+
+/** 解除待粘贴武装：注销全局回车拦截（幂等） */
+async function disarmPendingPaste(): Promise<void> {
+  if (!pasteArmed) return;
+  pasteArmed = false;
+  if (pasteArmTimer) { clearTimeout(pasteArmTimer); pasteArmTimer = null; }
+  try { await unregisterGlobalShortcut('Enter'); } catch { /* 未注册/已注销 */ }
+}
+
+/** 武装待粘贴：注册一次性全局回车拦截——用户在目标输入框按回车即模拟 Ctrl+V，
+ *  把剪贴板中的总结内容插入光标处（原生粘贴语义 = 不覆盖已有输入）。
+ *  15s 未按自动解除，避免长期劫持回车；重新开环/关环同样解除 */
+async function armPendingPaste(): Promise<void> {
+  await disarmPendingPaste();
+  pasteArmed = true;
+  try {
+    await registerGlobalShortcut('Enter', (ev) => {
+      if (ev.state !== 'Pressed') return;
+      void disarmPendingPaste().then(() => {
+        // 焦点已随环关闭回到目标应用，稍候片刻再模拟粘贴，让焦点切换稳定
+        setTimeout(() => { invoke('paste').catch(() => {}); }, 120);
+      });
+    });
+  } catch {
+    pasteArmed = false; // 注册失败（被占用等）：回车保持系统原语义，复制本身已生效
+    return;
+  }
+  pasteArmTimer = setTimeout(() => void disarmPendingPaste(), PASTE_ARM_TIMEOUT_MS);
+}
+
+/** 加入剪贴板（Enter）：立即关闭环盘 + 写剪贴板 + 显式落库，并武装一次"回车粘贴"接力。
+ *  写剪贴板失败自动重试一次（环关闭瞬间剪贴板可能被短暂占用）；显式落库不依赖
+ *  插件 watcher 的自写触发（自写可能被过滤导致"复制了却不出现在剪贴板列表"），
+ *  与 watcher 双触发的重复计数由抑制窗口压为 +0。 */
+async function copyRing(req: RingIntent): Promise<void> {
+  const text = String(req?.text ?? '');
+  if (!text) return;
+  const extractorId = String(req?.extractorId ?? '');
+  const contentHash = String(req?.contentHash ?? '');
+  const { t } = useI18n();
+  // 需求：触发总结操作后，当前总结展示窗口立即自动关闭
+  await closeRing();
+  let written = false;
+  for (let attempt = 0; attempt < 2 && !written; attempt++) {
+    try {
+      await writeText(text);
+      written = true;
+    } catch {
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 120)); // 短暂退避后重试
+    }
+  }
+  if (!written) {
+    notifyIsland({ kind: 'error', text: t('bubble.copy_failed') });
+    return;
+  }
+  // 复制即入库 + 列表实时刷新：显式落库不赌 watcher 是否触发自写事件；
+  // 抑制窗口内的二次 saveClipboard（watcher 也触发时）计数压为 +0 不双计
+  suppressUseCountBump(1200);
+  void saveClipboardTextExplicit(text).catch((e) => console.error('[ring] 显式落库失败:', e));
+  // 需求：剪贴板悬浮提示（灵动岛）随内容更新自动弹出并按停留时长自动消失
+  // （saveClipboard 内 island:copy 派发 → 弹"已复制"，与显式落库同串去重不重复弹）
+  void armPendingPaste();
+  if (contentHash) {
+    void dbService.insertClipHabit({
+      contentHash,
+      extractorId,
+      action: 'copy',
+      segmentText: text.slice(0, 200),
+    }).catch(() => {});
+  }
+}
+
+/** 长按 Ctrl+B 强制刷新：无视本地缓存重新调用 AI（总结/关键词提取），完成后更新缓存项。
+ *  环盘先重置为"解析中"（AI 片段清空、环心 pending），完成后新片段补位上环 */
+async function refreshRing(): Promise<void> {
+  if (!ring || !ringContent) return;
+  const label = ringLabel;
+  const ts = ring.ts;
+  const content = ringContent;
+  const contentHash = hashText(content);
+  const { t } = useI18n();
+  notifyIsland({ kind: 'loading', text: t('island.parsing'), sticky: true });
+  // bypassCache：无视最近 10 条缓存强制重跑；完成后 setAiCache 原地刷新对应缓存项
+  const plan = await planAnalysis(content, { bypassCache: true }).catch((e) => {
+    console.error('[ring] 强制刷新预判失败:', e);
+    return null;
+  });
+  if (!epochAlive(ts)) return;
+  if (!plan || plan.type !== 'ai') {
+    // 开关被关/未配置/内容过长过短等：如实提示，保留环上现有内容
+    const info = plan?.type === 'skipped'
+      ? skipIslandText(plan.outcome)
+      : t('island.ai_not_configured');
+    notifyIsland({ kind: 'info', text: info });
+    return;
+  }
+  // 环盘重置为解析中：AI 片段清空（AI 链路下环上原本只有 AI 片段）
+  void emitTo(label, 'ring:data', { segments: [], source: content, contentHash, aiPending: true }).catch(() => {});
+  const outcome = await plan.start();
+  if (!epochAlive(ts)) return;
+  if (outcome.type === 'failed') {
+    void emitTo(label, 'ring:ai-result', { segments: [], status: 'failed', contentHash }).catch(() => {});
+    notifyIsland({ kind: 'error', text: aiFailedIsland(String(outcome.error)) });
+    return;
+  }
+  if (outcome.type !== 'done') return;
+  notifyIsland({ kind: 'success', text: t('island.ai_done') });
+  void emitTo(label, 'ring:ai-result', { segments: mergeAiSegments([], outcome), status: 'done', contentHash }).catch(() => {});
 }
 
 /** 钉住习惯记录（钉住也是一次强偏好信号；AI 产出被采纳记分子） */

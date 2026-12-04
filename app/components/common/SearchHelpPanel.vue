@@ -49,7 +49,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   >
     <div class="mb-2 flex items-center justify-between">
       <span class="text-sm font-semibold text-gold">{{ t('clip.search_help_title') }}</span>
-      <button type="button" class="text-ink-faint transition-colors hover:text-ink" @click="show = false">
+      <button type="button" class="text-ink-faint transition-all duration-200 ease-soft hover:text-ink active:scale-90" @click="show = false">
         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M6 18L18 6M6 6l12 12" />
         </svg>

@@ -95,7 +95,7 @@ describe('pinnedClipRepository', () => {
         expect(selects.at(-1)?.sql).toContain('ORDER BY g.sort_order ASC, g.id ASC');
     });
 
-    it('createPinnedGroup：按最大 sort_order 追加', async () => {
+    it('createPinnedGroup：按最大 sort_order 追加（描述可选，缺省为空串）', async () => {
         const { db, executes } = stubDb((sql) => {
             if (sql.includes('MAX(sort_order)')) return [{ next: 5 }];
             return [];
@@ -104,8 +104,8 @@ describe('pinnedClipRepository', () => {
 
         const created = await repo.createPinnedGroup(' 工作 ');
 
-        expect(created).toMatchObject({ name: '工作', sort_order: 5, is_default: 0, count: 0 });
-        expect(executes.find((c) => c.sql.includes('INSERT INTO pinned_groups'))?.params).toEqual(['工作', 5]);
+        expect(created).toMatchObject({ name: '工作', description: '', sort_order: 5, is_default: 0, count: 0 });
+        expect(executes.find((c) => c.sql.includes('INSERT INTO pinned_groups'))?.params).toEqual(['工作', '', 5]);
     });
 
     it('deletePinnedGroup(move)：内容迁移到目标组并归为未排序，删除默认组时提升剩余分组', async () => {

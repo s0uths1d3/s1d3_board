@@ -14,7 +14,7 @@
 | 写锁等待 | `PRAGMA busy_timeout=5000`（连接级，仅覆盖首连接）+ 应用层 `execWithRetry` 指数退避兜底 |
 | 完整性自检 | 启动时 `PRAGMA quick_check`，损坏（267 malformed）仅日志指引恢复（代码无法修复） |
 | 迁移机制 | `tauri_plugin_sql::Migration` 增量版本，新迁移追加到 vec 末尾，不得修改已发布条目 |
-| 兜底列补齐 | 前端 `ensureFeatureColumns` 按 `PRAGMA table_info` 幂等补齐列（与 Rust 侧 migration 同 DDL 互不冲突） |
+| 兜底建表 | 前端 `migrator.ts` 仅做标准结构兜底建表（幂等 `CREATE TABLE IF NOT EXISTS`，表已存在一律不动）；**不再兼容旧数据**——不补列、不重建、不做存量迁移，库结构以 Rust 侧迁移链为唯一权威 |
 | 图片存储 | 原图不进 SQLite——落盘 `%APPDATA%/S1d3Board/images/`，DB 只存 `imgfile:<sha256前16hex>.png` 引用 |
 | 字符编码 | UTF-8 |
 | 时间戳 | 文本列 `created_at`/`updated_at` 存毫秒级 `Date.now()`；`CURRENT_TIMESTAMP` 默认值为秒级 ISO 文本 |
@@ -27,7 +27,7 @@ flowchart TB
         DBS["DatabaseService 单例 dbService.ts<br/>（门面：公共 API 不变）"]
         REPO["core/db 领域仓储<br/>clipboard / pinned / todo / note /<br/>stat / app_icon / backup / kv / island_history"]
         CONN["core/db/connection.ts<br/>load + PRAGMA + execWithRetry"]
-        MIG["core/db/migrator.ts<br/>迁移链平移 + ensureFeatureColumns"]
+        MIG["core/db/migrator.ts<br/>标准结构兜底建表"]
         SS["statsService 统计埋点"]
     end
     subgraph CMD["Tauri 插件 / 命令层"]
@@ -177,13 +177,26 @@ erDiagram
 | `content` | TEXT | NOT NULL | 内容（图片存 base64，未走落盘改造） |
 | `type` | TEXT | NOT NULL DEFAULT 'text' CHECK IN ('text','image') | 内容类型 |
 | `name` | TEXT | | 显示名 |
-| `sort_order` | INTEGER | NOT NULL DEFAULT 0 | 恒为 0（v13 已删其索引） |
+| `sort_order` | INTEGER | NOT NULL DEFAULT 0 | 手动顺序（拖拽重排回填 ≥1；0=未排序，按时间续接） |
 | `created_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | |
 | `updated_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | |
 | `source` | TEXT | | 来源应用（v5 新增） |
 | `pinned_at` | TEXT | | 置顶时间（v5 新增，空=未置顶） |
+| `tags` | TEXT | | 条目标签 JSON 数组（v18 新增） |
+| `group_id` | INTEGER | NOT NULL DEFAULT 1 | 所属分组 id（v24 新增；1=默认主分组） |
 
-**排序规则**：置顶项优先（`pinned_at` 非空优先，按 `pinned_at DESC`），其余按 `created_at DESC, id DESC`。
+**排序规则**：手动顺序优先（`sort_order > 0` 按值升序），未排序项（0）按 `created_at DESC, id DESC` 续接；置顶（`pinned_at`）为独立标记。
+
+**分组 `pinned_groups`（v24）**：分组独立归集常用剪贴，可新建/重命名/排序/删除；默认提供「主分组」，删除默认组时自动提升排序最前的剩余分组。
+
+| 列 | 类型 | 约束 / 默认 | 说明 |
+|---|---|---|---|
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | 主键 |
+| `name` | TEXT | NOT NULL | 分组名 |
+| `description` | TEXT | NOT NULL DEFAULT '' | 可选描述（v25 新增；分组胶囊 hover 提示第二行展示） |
+| `sort_order` | INTEGER | NOT NULL DEFAULT 0 | 展示顺序（升序） |
+| `is_default` | INTEGER | NOT NULL DEFAULT 0 CHECK IN (0,1) | 默认主分组标记（有且仅有一个） |
+| `created_at` / `updated_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | 时间戳 |
 
 ### 2.3 待办 `todo`
 
@@ -270,8 +283,8 @@ KV 配置表。
 | `active_dawn`/`active_day`/`active_evening`/`active_night` | INTEGER | 0 | 四时段操作次数（05-08/09-17/18-22/23-04） |
 | `todo_reminded` | INTEGER | 0 | 提醒触发次数（v8） |
 | `tab_app_usage` | INTEGER | 0 | 应用时长 Tab 访问次数（v15） |
-| `ai_analysis` | INTEGER | 0 | AI 分析成功次数（兜底补齐） |
-| `clip_cut` | INTEGER | 0 | 剪切成功次数（兜底补齐） |
+| `ai_analysis` | INTEGER | 0 | AI 分析成功次数（Rust 侧迁移补齐） |
+| `clip_cut` | INTEGER | 0 | 剪切成功次数（Rust 侧迁移补齐） |
 
 ### 2.8 桌面应用使用时长 `app_usage`
 
@@ -304,9 +317,9 @@ KV 配置表。
 | `enabled` | INTEGER | NOT NULL DEFAULT 1 CHECK IN (0,1) | |
 | `created_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | |
 | `updated_at` | TEXT | DEFAULT CURRENT_TIMESTAMP | |
-| `title` | TEXT | | 方案标题（兜底补齐；旧数据以 `name` 兜底） |
-| `description` | TEXT | | 方案描述（兜底补齐） |
-| `members` | TEXT | | 成员提取器 id 列表 JSON（兜底补齐；空/脏数据=空数组=接入全部提取器） |
+| `title` | TEXT | | 方案标题（Rust 侧迁移补齐；旧数据以 `name` 兜底） |
+| `description` | TEXT | | 方案描述（Rust 侧迁移补齐） |
+| `members` | TEXT | | 成员提取器 id 列表 JSON（Rust 侧迁移补齐；空/脏数据=空数组=接入全部提取器） |
 
 ### 2.11 智能剪贴规则 `clip_rules`（已废弃）
 
@@ -380,6 +393,14 @@ KV 配置表。
 | 15 | 建 `app_usage` 表，`daily_stat` 加 `tab_app_usage` 列 |
 | 16 | 建 `app_icons` 图标缓存表 |
 | 17 | 建 `clip_rules`/`clip_templates` 智能剪贴表 |
+| 18 | `clipboard` 加 `html_content` 富文本列并放宽 `type` CHECK；`pinned_clip` 加 `tags` |
+| 19 | `todo` 扩展循环/子任务/标签/排序/回收站/链接列 |
+| 20 | `note` 扩展置顶/标签/回收站/提醒列 |
+| 21 | `note` 加 `sort_order` 手动排序列 |
+| 22 | `daily_stat` 加日历标签页统计列 |
+| 23 | `daily_stat` 加 `clip_screenshot` 截图统计列 |
+| 24 | 建 `pinned_groups` 分组表，`pinned_clip` 加 `group_id` |
+| 25 | `pinned_groups` 加 `description` 可选描述列 |
 
 ## 5. 初始化流程
 
@@ -389,9 +410,7 @@ KV 配置表。
 2. `PRAGMA journal_mode=WAL` —— 持久写文件头，全连接继承
 3. `PRAGMA busy_timeout=5000` —— 连接级，仅覆盖首连接
 4. `PRAGMA quick_check` 异步自检 —— 损坏仅日志指引恢复
-5. `ensureFeatureColumns()` —— 幂等补齐兜底建表与列（防旧二进制迁移未执行）
-6. 清理上次会话遗留的 `clear_backup_*` 表（撤回窗口随进程结束已失效）
-7. `migrateClipboardImagesToFiles()` fire-and-forget —— 延迟 3s，分批 50/批，旧 base64 条目落盘换 `imgfile:` 引用
+5. 标准结构兜底建表（`migrator.ts`）—— 幂等 `CREATE TABLE IF NOT EXISTS` + 默认分组播种；表已存在一律不动
 
 ```mermaid
 flowchart TB
@@ -399,11 +418,9 @@ flowchart TB
     B --> C["PRAGMA busy_timeout=5000<br/>连接级，仅覆盖首连接"]
     C --> D["PRAGMA quick_check 异步自检"]
     D --> E{"quick_check = ok？"}
-    E -- "是" --> F["ensureFeatureColumns()<br/>幂等兜底建表 + 补列"]
+    E -- "是" --> F["标准结构兜底建表<br/>幂等 CREATE TABLE IF NOT EXISTS"]
     E -- "否（malformed 267）" --> E2["console.error 输出恢复指引<br/>代码不修复，继续启动"]
     E2 --> F
-    F --> G["DROP 上次会话遗留的<br/>clear_backup_* 表（幂等）"]
-    G --> H["migrateClipboardImagesToFiles<br/>fire-and-forget：延迟 3s，50/批"]
 ```
 
 ## 6. 图片落盘机制
@@ -495,7 +512,7 @@ flowchart TB
 - `clearDatabase`：保留 `settings`/`shortcut_binding`/`pinned_clip`，重置自增主键
 - `undoClearDatabase`：整表还原，返回是否有备份被恢复
 - `finalizeClear`：丢弃备份；清理被清空图片条目的原图文件（只删当前 `clipboard` 表未再引用的文件，防 undo 后重新复制的同图被误删）
-- 上次会话遗留的备份在 `initDatabase` 中清理
+- 遗留备份不再于启动时清理（migrator 仅兜底建表）：滞留的备份表在下次清空时被 `DROP + CREATE` 覆盖
 
 **清空与撤回时序**：
 
@@ -540,7 +557,6 @@ sequenceDiagram
 | `trimClipboard()` | 按 `max_save_count` 裁剪最旧非收藏项 |
 | `decodeQrText(id, content)` | 惰性补识别二维码（NULL/'' 可写，已有结果不覆盖） |
 | `resolveImageContent(content)` | `imgfile:` 引用 → data URL（私有） |
-| `migrateClipboardImagesToFiles()` | 存量图片迁移（私有，fire-and-forget） |
 
 ### 9.2 常用剪贴
 
@@ -606,4 +622,4 @@ sequenceDiagram
 - **`max_save_count` 默认 1000**：未设置/空/0/负数/非数字时按 1000 裁剪（0 无「存 0 条」实际意义，视为未配置）
 - **WAL + busy_timeout + execWithRetry 三件套**：分别覆盖持久/连接级/应用层三个粒度的写锁竞争
 - **迁移只追加不修改**：新迁移追加到 `migrations()` vec 末尾（版本号递增），已发布条目不得修改
-- **兜底列补齐幂等**：`ensureFeatureColumns` 按 `PRAGMA table_info` 检查后补齐，与 Rust 侧 migration 同 DDL 互不冲突
+- **兜底建表幂等**：`migrator.ts` 仅做标准结构兜底建表（`CREATE TABLE IF NOT EXISTS` + 默认分组播种），表已存在一律不动；不补列、不重建、不做存量迁移——旧库/漂移结构不再适配，SQL 报错即暴露

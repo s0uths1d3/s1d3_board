@@ -473,6 +473,14 @@ function closePin(): void {
 function onRingPaste(seg: RingSegment): void {
   void emit('ring:paste-req', { text: seg.text, extractorId: seg.extractorId, contentHash: ringContentHash.value });
 }
+/** Enter 加入剪贴板（不模拟粘贴、不关环）：走 ring:copy-req 由管理器只写剪贴板 */
+function onRingCopy(seg: RingSegment): void {
+  void emit('ring:copy-req', { text: seg.text, extractorId: seg.extractorId, contentHash: ringContentHash.value });
+}
+/** 长按 Ctrl+B 强制刷新：转发给管理器无视缓存重新分析 */
+function onRingRefresh(): void {
+  void emit('ring:refresh-req', { contentHash: ringContentHash.value });
+}
 /** 环盘分段落地分发（转待办/存便签）：复用岛快捷动作事件由主窗口落库，转发后关环 */
 function onRingDispatch(p: { action: 'todo' | 'note'; segment: RingSegment }): void {
   if (!isTauri() || !p.segment.text) return;
@@ -652,10 +660,10 @@ onBeforeUnmount(() => {
           <button
               type="button"
               v-tip="t('island.to_todo')"
-              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-gold/15 hover:text-gold"
+              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-all duration-200 ease-soft hover:bg-gold/15 hover:text-gold active:scale-90"
               @click.stop="dispatchIsland('todo')"
           >
-            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-list h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="8" y="2" width="8" height="4" rx="1" />
               <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
               <path d="m9 14 2 2 4-4" />
@@ -664,10 +672,10 @@ onBeforeUnmount(() => {
           <button
               type="button"
               v-tip="t('island.to_note')"
-              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-gold/15 hover:text-gold"
+              class="flex h-6 w-6 items-center justify-center rounded-full text-ink-soft transition-all duration-200 ease-soft hover:bg-gold/15 hover:text-gold active:scale-90"
               @click.stop="dispatchIsland('note')"
           >
-            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-list h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M20 5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h10.5L20 15.5V5z" />
               <path d="M15.5 20v-4.5H20" />
             </svg>
@@ -710,8 +718,8 @@ onBeforeUnmount(() => {
                 ? 'bg-gold/15 font-semibold text-gold'
                 : 'border border-line/80 bg-surface-field/60 font-medium text-ink-faint'">{{ pinnedBadge }}</span>
       </div>
-      <button type="button" class="text-ink-faint transition-colors hover:text-danger" @click="closePin">
-        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <button type="button" class="text-ink-faint transition-all duration-200 ease-soft hover:text-danger active:scale-90" @click="closePin">
+        <svg class="ico ico-x h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>
       </button>
@@ -737,6 +745,8 @@ onBeforeUnmount(() => {
                :content-hash="ringContentHash"
                :ai-pending="ringAiPending"
                @paste="onRingPaste"
+               @copy="onRingCopy"
+               @refresh="onRingRefresh"
                @pin="pinRingSegment"
                @dispatch="onRingDispatch"
                @close="onRingClose" />

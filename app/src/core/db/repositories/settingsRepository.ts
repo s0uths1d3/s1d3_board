@@ -14,10 +14,11 @@ export interface SettingsRepository {
 export function createSettingsRepository({ conn }: { conn: DatabaseConnection }): SettingsRepository {
     return {
         async setKeyValue(key: string, value: string): Promise<void> {
-            const db = await conn.ready();
             const now = Math.floor(Date.now());
-            // UPSERT：首次设置的 key（表中尚无对应行）也能持久化，避免仅 UPDATE 导致新 key 无法写入
-            await db.execute(
+            // UPSERT：首次设置的 key（表中尚无对应行）也能持久化，避免仅 UPDATE 导致新 key 无法写入。
+            // 走 executeWithRetry：设置 KV 写入遇 "database is locked"(517) 指数退避重试，
+            // 导航配置等静默写（catch 吞错）在锁竞争下不再无声丢失
+            await conn.executeWithRetry(
                 "INSERT INTO settings (key, value, type, updated_at) VALUES ($1, $2, 'other', $3) " +
                 "ON CONFLICT(key) DO UPDATE SET value = $2, updated_at = $3",
                 [key, value, now]

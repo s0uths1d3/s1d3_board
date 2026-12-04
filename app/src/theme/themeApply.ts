@@ -25,6 +25,10 @@ export type { ThemeVariantPolicy } from './themeStorage';
 export const runtimeTheme = shallowRef<ThemeDefinition | null>(null);
 /** 变体策略：system 跟随系统，light/dark 固定 */
 export const runtimeVariantPolicy = ref<ThemeVariantPolicy>('system');
+/** 当前实际生效的变体（applyCustomTheme / restoreThemeSnapshot 写入；null = 非自定义态）。
+ *  供 useColorScheme 解析 custom 模式下的实际深浅：子窗口不加载主题状态
+ *  （runtimeVariantPolicy 停留默认值），以实际注入的变体为准才能全局一致 */
+export const runtimeResolvedVariant = ref<ThemeVariant | null>(null);
 
 const GLASS_BG = '255 255 255';
 const GLASS_ALPHA: Record<ThemeVariant, { bg: string; border: string }> = {
@@ -84,6 +88,7 @@ export function applyCustomTheme(systemDark: boolean): boolean {
   const theme = runtimeTheme.value;
   if (!theme || typeof document === 'undefined') return false;
   const variant = resolveThemeVariant(runtimeVariantPolicy.value, systemDark);
+  runtimeResolvedVariant.value = variant;
   const vars = themeVarsFor(theme, variant);
   injectVars(vars);
   const html = document.documentElement;
@@ -104,6 +109,7 @@ export function clearCustomTheme(): void {
   style.removeProperty('color-scheme');
   delete html.dataset.themeVariant;
   if (html.dataset.scheme === 'custom') delete html.dataset.scheme;
+  runtimeResolvedVariant.value = null;
   clearRuntimeSnapshot();
 }
 
@@ -116,6 +122,7 @@ export function restoreThemeSnapshot(): boolean {
   const snapshot = readRuntimeSnapshot();
   if (!snapshot || !Object.keys(snapshot.vars).length) return false;
   injectVars(snapshot.vars);
+  runtimeResolvedVariant.value = snapshot.variant ?? null;
   const html = document.documentElement;
   html.dataset.scheme = 'custom';
   html.dataset.themeVariant = snapshot.variant;

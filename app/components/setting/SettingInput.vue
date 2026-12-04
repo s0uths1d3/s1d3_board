@@ -45,7 +45,7 @@ function onInput(e: Event): void {
     <button
       type="button"
       tabindex="-1"
-      class="absolute inset-y-0 right-2 my-auto flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition-colors hover:text-ink"
+      class="absolute inset-y-0 right-2 my-auto flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition-all duration-200 ease-soft hover:text-ink active:scale-90"
       :title="show ? t('common.hide') : t('common.show')"
       :aria-label="show ? t('common.hide') : t('common.show')"
       @click="show = !show"

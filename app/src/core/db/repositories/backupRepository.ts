@@ -26,7 +26,7 @@ export interface BackupRepository {
      *
      * 清空前把上述表完整备份到 clear_backup_* 表，配合 undoClearDatabase（3 分钟
      * 撤回窗口内合并恢复）与 finalizeClear（窗口结束后丢弃备份）实现可撤回清空；
-     * 上次会话遗留的备份在启动迁移（migrator）中清理。
+     * 跨会话滞留的备份不做启动清理（migrator 仅兜底建表），在下次清空时被覆盖。
      * clearStats = 统计清空钩子（statsService.clearAll：先丢内存累加器再删统计表），保持原调用顺序。
      */
     clearDatabase(clearStats: () => Promise<void>): Promise<void>;

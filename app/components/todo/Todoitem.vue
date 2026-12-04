@@ -32,7 +32,7 @@
             </svg>
           </span>
           <label
-              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border transition-all duration-300 ease-soft hover:shadow-xs"
+              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border transition-all duration-200 ease-soft hover:shadow-xs active:scale-90"
               :class="visualCompleted ? 'border-gold bg-gold hover:bg-gold-soft' : 'border-line bg-surface-field hover:border-gold hover:bg-secondary'"
               v-tip="t('common.mark_complete')"
           >
@@ -105,7 +105,7 @@
                 # {{ tag }}
                 <button
                     type="button"
-                    class="flex h-3 w-3 items-center justify-center rounded-full transition-colors hover:bg-gold/30"
+                    class="flex h-3 w-3 items-center justify-center rounded-full transition-all duration-200 ease-soft hover:bg-gold/30 active:scale-90"
                     :aria-label="t('common.delete')"
                     @mousedown.prevent
                     @click="inlineTags.splice(i, 1)"
@@ -246,7 +246,7 @@
                     class="btn-soft flex h-8 w-8 items-center justify-center p-2 text-gold"
                     v-tip="t('todo.restore')"
                 >
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg class="ico ico-rot h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" />
                   </svg>
                 </button>
@@ -255,7 +255,7 @@
                     class="btn-soft flex h-8 w-8 items-center justify-center p-2 text-danger hover:bg-danger/10"
                     v-tip="t('todo.purge')"
                 >
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg class="ico ico-trash h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
                   </svg>
                 </button>
@@ -267,7 +267,7 @@
                   v-tip="t('todo.edit')"
                   class="btn-soft flex h-8 w-8 items-center justify-center p-2"
               >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="ico ico-tag h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
                 </svg>
               </button>
@@ -278,7 +278,7 @@
               <UiDropdown v-model:open="priorityOpen" :anchor-el="priorityAnchor" align="center" :aria-label="t('todo.priority')" :panel-class="managingPriority ? 'glass-card w-64 rounded-2xl p-2 shadow-float' : 'glass-card menu w-max min-w-44 rounded-2xl p-2'">
                 <template #trigger>
                   <label class="btn-soft flex h-8 w-8 cursor-pointer items-center justify-center p-2" v-tip="t('todo.priority')" @click="priorityAnchor = null">
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="ico ico-list h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h10M4 18h6"></path>
                     </svg>
                   </label>
@@ -321,7 +321,7 @@
               <UiDropdown v-model:open="categoryOpen" :anchor-el="categoryAnchor" align="center" :close-on-select="false" aria-label="分类" panel-class="glass-card menu w-max min-w-48 max-w-80 rounded-2xl p-2">
                 <template #trigger>
                   <label class="btn-soft flex h-8 w-8 cursor-pointer items-center justify-center p-2" v-tip="t('todo.category')" @click="categoryAnchor = null">
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="ico ico-tag h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
                     </svg>
                   </label>
@@ -338,7 +338,7 @@
                             type="button"
                             data-dd-keep-open
                             v-tip="t('common.delete_category')"
-                            class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+                            class="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                             @click.stop="onDeleteCategory(category, $event)"
                         >
                           <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -381,7 +381,7 @@
                   v-tip="t('todo.to_note')"
                   class="btn-soft flex h-8 w-8 items-center justify-center p-2 text-ink-soft hover:bg-secondary hover:text-ink"
               >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg class="ico ico-list h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M20 5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h10.5L20 15.5V5z" />
                   <path d="M15.5 20v-4.5H20" />
                 </svg>
@@ -393,7 +393,7 @@
                   v-tip="t('todo.delete')"
                   class="btn-soft flex h-8 w-8 items-center justify-center p-2 text-danger hover:bg-danger/10"
               >
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="ico ico-trash h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
                     </svg>
                   </button>
@@ -447,22 +447,22 @@
         <!-- 提升为顶级任务 -->
         <button
             type="button"
-            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all group-hover/child:opacity-100 hover:text-gold"
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all duration-200 ease-soft group-hover/child:opacity-100 hover:text-gold active:scale-90"
             v-tip="t('todo.subtask_promote')"
             @click.stop="$emit('promote', child.id)"
         >
-          <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="ico ico-sort h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 19V5" /><path d="M5 12l7-7 7 7" />
           </svg>
         </button>
         <!-- 删除子任务（软删进回收站） -->
         <button
             type="button"
-            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all group-hover/child:opacity-100 hover:text-danger"
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition-all duration-200 ease-soft group-hover/child:opacity-100 hover:text-danger active:scale-90"
             v-tip="t('todo.delete_task_confirm')"
             @click.stop="$emit('delete', child.id)"
         >
-          <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="ico ico-x h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 6L6 18M6 6l12 12" />
           </svg>
         </button>
@@ -499,7 +499,7 @@
               @click="saveEdit"
               class="btn-gold flex h-9 w-9 shrink-0 items-center justify-center p-0"
           >
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-zoom h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M5 13l4 4L19 7"></path>
             </svg>
           </button>
@@ -509,7 +509,7 @@
               @click="cancelEdit"
               class="btn-soft flex h-9 w-9 shrink-0 items-center justify-center p-0"
           >
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-x h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 6L6 18M6 6l12 12"></path>
             </svg>
           </button>
@@ -548,11 +548,11 @@
             />
             <button
                 type="button"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger hover:bg-danger/10"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                 v-tip="t('common.delete')"
                 @click="editLinks.splice(i, 1)"
             >
-              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+              <svg class="ico ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
             </button>
           </div>
           <button
@@ -560,7 +560,7 @@
               class="btn-soft flex items-center gap-1 px-2 py-1 text-xs"
               @click="editLinks.push({ title: '', url: '' })"
           >
-            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
+            <svg class="ico ico-plus h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
             {{ t('todo.link_add') }}
           </button>
         </div>

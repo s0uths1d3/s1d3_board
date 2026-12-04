@@ -225,7 +225,7 @@ onMounted(async () => {
                        :class="tg.url.trim() && !validateWebhookUrl(tg.url.trim()) ? 'border-danger' : 'border-line'" />
                 <input v-model="tg.secret" :placeholder="t('island_webhook.secret')"
                        class="w-24 shrink-0 rounded-lg border border-line bg-surface-field px-2 py-1 text-xs text-ink" />
-                <button class="shrink-0 rounded-lg p-1 text-ink-faint transition-colors hover:bg-danger/10 hover:text-danger"
+                <button class="shrink-0 rounded-lg p-1 text-ink-faint transition-all duration-200 ease-soft hover:bg-danger/10 hover:text-danger active:scale-90"
                         :title="t('island_webhook.remove')" @click="removeWebhookTarget(tg.id)">
                   <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                     <path d="M18 6L6 18M6 6l12 12" />

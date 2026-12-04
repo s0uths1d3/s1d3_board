@@ -45,7 +45,7 @@ defineExpose({ focus: () => inputEl.value?.focus() });
 <template>
   <div class="relative flex w-full items-center gap-2">
     <svg
-        class="h-5 w-5 shrink-0 text-ink-faint"
+        class="ico-self ico-zoom h-5 w-5 shrink-0 text-ink-faint"
         fill="none"
         stroke="currentColor"
         stroke-width="2"
@@ -77,7 +77,7 @@ defineExpose({ focus: () => inputEl.value?.focus() });
         @click="emit('update:advanced', !advanced)"
     >
       <!-- 高级搜索：空格拆词 AND + 引号整句 + * ? 通配符 + | OR；关闭后整串按字面匹配 -->
-      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="ico ico-sparkle h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
         <path d="M19 15l.9 2.4L22 18l-2.1.6L19 21l-.9-2.4L16 18l2.1-.6L19 15z" />
       </svg>
@@ -101,7 +101,7 @@ defineExpose({ focus: () => inputEl.value?.focus() });
         v-tip="tipClear"
         @click="emit('clear')"
     >
-      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="ico ico-x h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M6 18L18 6M6 6l12 12" />
       </svg>
     </button>

@@ -1,6 +1,6 @@
 import { aiComplete, loadAiConfig, type AiClientConfig } from './aiClient';
 import { analyzeVerdict, clampAnalysisMaxChars, redactSecrets, type Verdict } from './analyzer';
-import { getDigestVersion, recordAnalysisShown } from './habitProfile';
+import { recordAnalysisShown } from './habitProfile';
 import { decodeAnalysisCache, encodeAnalysisCache, normalizeAnalysisFields, type AnalysisFields } from './analysisCache';
 import statsService from '../statistics/statsService';
 import { contentFingerprint } from '~/utils/hash';
@@ -11,14 +11,16 @@ import dbService from '../db/dbService';
  * Ctrl+B 显式触发；预判分流后仅 prose（自然语言散文）发起单次 AI 调用。
  * 三个独立开关：本地切分 / AI 关键字 / AI 总结（设置页「智能与AI」）：
  * - 关键字、总结任一开启才发起 AI；两者全关 → skipped(disabled)，仅本地切分；
- * - 只开关键字 → 单次调用产出 keywords + bullets；只开总结 → 单次调用产出 summary；
+ * - 只开关键字 → 单次调用仅产出 keywords（要点/总结属概括类产出，归总结开关）；
+ * - 只开总结 → 单次调用产出 bullets + summary；
  * - 两者都开 → 单次调用同时产出（不额外增加 token 次数）。
  * 复制入库路径（handleCopyEvent）不调用本模块——复制时零 AI 成本。
  */
 
 export type SkipReason = Exclude<Verdict, 'prose'> | 'not_configured' | 'disabled';
 
-/** AI 产出字段组合：both 关键词+要点+总结 / keywords 仅关键词+要点 / summary 仅总结 */
+/** AI 产出字段组合：both 关键词+要点+总结 / keywords 仅关键词 / summary 要点+总结
+ *  （要点属概括类产出，跟随「AI 总结」开关而非「AI 关键字」——用户关闭总结即不应再出现要点卡） */
 export type AnalysisMode = 'both' | 'keywords' | 'summary';
 
 /** 关键词数量范围（用户可调，设置页钳制后持久化） */
@@ -106,7 +108,8 @@ export function parseAnalysisOutput(
         if (!fields) return null;
         const result: AnalysisFields = {
             keywords: mode === 'summary' ? [] : fields.keywords,
-            bullets: mode === 'summary' ? [] : fields.bullets,
+            // 要点跟随总结开关：keywords 模式（总结关闭）丢弃要点，避免"关了总结还出要点卡"
+            bullets: mode === 'keywords' ? [] : fields.bullets,
             summary: mode === 'keywords' ? '' : fields.summary,
         };
         if (result.keywords.length === 0 && result.bullets.length === 0 && !result.summary) return null;
@@ -120,11 +123,14 @@ export function parseAnalysisOutput(
 function buildInstruction(mode: AnalysisMode, range: KeywordRange): string {
     const lines: string[] = ['你是剪贴板内容分析器。只依据用户提供的剪贴板内容输出 JSON：'];
     const shape: string[] = [];
-    if (mode !== 'summary') shape.push('"keywords":["关键词1","关键词2"]', '"bullets":["要点1","要点2"]');
-    if (mode !== 'keywords') shape.push('"summary":"一句话总结"');
+    if (mode !== 'summary') shape.push('"keywords":["关键词1","关键词2"]');
+    // 要点跟随总结开关：keywords 模式（总结关闭）不索要要点字段
+    if (mode !== 'keywords') shape.push('"bullets":["要点1","要点2"]', '"summary":"一句话总结"');
     lines.push(`{${shape.join(',')}}`);
     if (mode !== 'summary') {
         lines.push(`- keywords：提取 ${range.min}-${range.max} 个最有信息量的关键词或短语（内容信息量不足时按实际数量输出，不得编造）`);
+    }
+    if (mode !== 'keywords') {
         // 每条要点在环盘上各占一张卡：超过 3 条会挤掉关键词/总结，只保留最高信息量的几条
         lines.push('- bullets：最多 3 条，只保留最重要的结论、事实或步骤，每条不超过 40 字，不复述原文整句；信息量不足时宁少勿凑');
     }
@@ -201,7 +207,7 @@ function startAnalysis(
  * 未配置/非散文 → skipped；缓存命中 → cached；其余散文 → ai（携带单次调用执行器）。
  * AI 单次调用只发生在 start() 被调用时。
  */
-export async function planAnalysis(content: string): Promise<AnalysisPlan> {
+export async function planAnalysis(content: string, opts?: { bypassCache?: boolean }): Promise<AnalysisPlan> {
     const sw = await loadAnalysisSwitches();
     if (!sw.keywords && !sw.summary) {
         return { type: 'skipped', outcome: { type: 'skipped', reason: 'disabled' } };
@@ -224,16 +230,21 @@ export async function planAnalysis(content: string): Promise<AnalysisPlan> {
         await dbService.getKeyValue('ai_keywords_max'),
     );
     const mode: AnalysisMode = sw.keywords && sw.summary ? 'both' : sw.keywords ? 'keywords' : 'summary';
-    const version = await getDigestVersion();
     // 内容身份用双哈希指纹（非单一 32 位 hash），避免碰撞把别的对象的结果当成本次结果；
-    // 模式、关键词范围与指令修订号入键：能力开关或总结规范变化后不复用旧形态的缓存结果
-    const cacheKey = `analysis:${contentFingerprint(content)}:${version}:r${ANALYSIS_PROMPT_REVISION}:${mode}:${range.min}-${range.max}`;
-    const windowSec = Number(await dbService.getKeyValue('ai_result_window') || '300') || 0;
-    const cached = await dbService.getAiCache(cacheKey, windowSec);
-    if (cached !== null) {
-        // 缓存值自带来源身份：与当前内容不一致（旧格式/碰撞/写入错位）一律按未命中
-        const parsed = decodeAnalysisCache(cached, content, range.max);
-        if (parsed) return { type: 'cached', outcome: { type: 'done', ...parsed } };
+    // 模式、关键词范围与指令修订号入键：能力开关或总结规范变化后不复用旧形态的缓存结果。
+    // 注意：习惯画像版本不入键——画像随每次粘贴/复制持续更新，混入会导致同内容
+    // 的缓存键漂移、永远无法命中（违反"最近 10 条内同内容秒开"的缓存契约）
+    const cacheKey = `analysis:${contentFingerprint(content)}:r${ANALYSIS_PROMPT_REVISION}:${mode}:${range.min}-${range.max}`;
+    // 缓存策略：最近 10 条 FIFO 持久缓存（setAiCache 落库时裁剪），条目不过期、
+    // 只按"是否仍在最近 10 条内"判定命中——命中即毫秒级返回，不再调 AI。
+    // bypassCache = 长按 Ctrl+B 的强制刷新路径：无视缓存重新调用 AI。
+    if (opts?.bypassCache !== true) {
+        const cached = await dbService.getAiCache(cacheKey, Number.POSITIVE_INFINITY);
+        if (cached !== null) {
+            // 缓存值自带来源身份：与当前内容不一致（旧格式/碰撞/写入错位）一律按未命中
+            const parsed = decodeAnalysisCache(cached, content, range.max);
+            if (parsed) return { type: 'cached', outcome: { type: 'done', ...parsed } };
+        }
     }
 
     const cfg = await loadAiConfig();

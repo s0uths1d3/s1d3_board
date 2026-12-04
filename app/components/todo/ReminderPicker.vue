@@ -155,7 +155,7 @@ function onKindChange(idx: number, kind: ReminderRule['kind'], cur: ReminderRule
           :class="mode === 'custom' && rules.length > 0 ? 'text-gold' : ''"
           v-tip="iconTip"
       >
-        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="ico ico-cal h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
         </svg>
       </label>
@@ -242,10 +242,10 @@ function onKindChange(idx: number, kind: ReminderRule['kind'], cur: ReminderRule
             <button
                 type="button"
                 v-tip="t('common.delete_alarm')"
-                class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-danger transition-colors hover:bg-danger/10"
+                class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
                 @click="removeRule(idx)"
             >
-              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="ico ico-x h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 6L6 18M6 6l12 12" />
               </svg>
             </button>

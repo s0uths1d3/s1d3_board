@@ -10,6 +10,7 @@ import {
   clearCustomTheme,
   resolveThemeVariant,
   restoreThemeSnapshot,
+  runtimeResolvedVariant,
   runtimeVariantPolicy,
 } from '~/src/theme/themeApply';
 
@@ -50,7 +51,12 @@ const systemDark = ref(false);
 /** 实际渲染配色：system 模式按系统深浅解析；custom 按主题变体策略解析；其余直出 */
 const resolvedScheme = computed<ColorScheme>(() => {
   if (mode.value === 'custom') {
-    return resolveThemeVariant(runtimeVariantPolicy.value, systemDark.value) === 'dark' ? 'dark' : 'light';
+    // 优先用实际注入的变体（applyCustomTheme/快照恢复写入）：子窗口不加载主题状态、
+    // runtimeVariantPolicy 停留默认值，按策略解析会与主窗口实际渲染的深浅相反
+    // （固定深色自定义主题 + 系统浅色时，便签等按浅色适配 → 与主题不一致）。
+    // 尚未应用/恢复过（首帧前）才退回策略解析
+    return runtimeResolvedVariant.value
+      ?? (resolveThemeVariant(runtimeVariantPolicy.value, systemDark.value) === 'dark' ? 'dark' : 'light');
   }
   if (mode.value !== 'system') return mode.value;
   return systemDark.value ? 'dark' : 'default';

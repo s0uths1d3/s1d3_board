@@ -45,6 +45,8 @@ export interface PinnedClip {
 export interface PinnedGroup {
     id: number;
     name: string;
+    /** 可选描述：分组胶囊 hover 提示第二行展示 */
+    description?: string;
     /** 展示顺序（升序） */
     sort_order: number;
     /** 是否默认主分组（1 = 是） */

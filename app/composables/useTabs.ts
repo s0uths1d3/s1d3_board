@@ -46,55 +46,77 @@ const tabOrder = ref<TabKey[]>([])
 const disabledTabs = ref<TabKey[]>([])
 
 async function loadNavConfig(): Promise<void> {
-  try {
-    const raw = await dbService.getKeyValue(NAV_CONFIG_KEY)
-    // 函数作用域：下方"恢复上次激活 Tab"分支在 if (raw) 之外也要使用
-    const validKeys = new Set(tabItems.map(t => t.key))
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed.order)) {
-        tabOrder.value = withSettingLast(parsed.order.filter((k: unknown) => typeof k === 'string' && validKeys.has(k as TabKey)))
-      }
-      if (Array.isArray(parsed.disabled)) {
-        // 剪贴板 / 设置强制保留，脏数据过滤
-        disabledTabs.value = parsed.disabled.filter(
-          (k: unknown) => typeof k === 'string' && validKeys.has(k as TabKey) && k !== 'clip' && k !== 'setting'
-        )
-      }
-    } else {
-      // 全新安装：默认只亮四核心，次要功能（常用剪贴板/应用时长/统计）在设置页 opt-in
-      disabledTabs.value = [...DEFAULT_DISABLED_TABS]
-    }
-    // 恢复上次激活的 Tab：重启后回到用户离开时的模块，而非固定剪贴板。
-    // 放在 disabled 解析之后，恢复目标若已被禁用则保持默认剪贴板。
+  // 启动冷读取可能因 DB 忙 / 迁移进行中而瞬时失败：失败即静默套默认 = 本次会话
+  // "忘记"全部导航设置，且用户后续任何切换都会把默认集写回库，覆盖真实配置。
+  // 因此读取失败先指数退避重试，最终失败才降级默认并显式记日志。
+  for (let attempt = 1; ; attempt++) {
     try {
-      const last = await dbService.getKeyValue(LAST_TAB_KEY)
-      if (
-        typeof last === 'string' &&
-        validKeys.has(last as TabKey) &&
-        !disabledTabs.value.includes(last as TabKey)
-      ) {
-        activeTabRef.value = last as TabKey
+      const raw = await dbService.getKeyValue(NAV_CONFIG_KEY)
+      // 函数作用域：下方"恢复上次激活 Tab"分支在 if (raw) 之外也要使用
+      const validKeys = new Set(tabItems.map(t => t.key))
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed.order)) {
+          tabOrder.value = withSettingLast(parsed.order.filter((k: unknown) => typeof k === 'string' && validKeys.has(k as TabKey)))
+        }
+        if (Array.isArray(parsed.disabled)) {
+          // 剪贴板 / 设置强制保留，脏数据过滤
+          disabledTabs.value = parsed.disabled.filter(
+            (k: unknown) => typeof k === 'string' && validKeys.has(k as TabKey) && k !== 'clip' && k !== 'setting'
+          )
+        }
+      } else {
+        // 全新安装：默认只亮四核心，次要功能（常用剪贴板/应用时长/统计）在设置页 opt-in
+        disabledTabs.value = [...DEFAULT_DISABLED_TABS]
       }
-    } catch { /* 读取失败保持默认剪贴板 */ }
-  } catch {
-    // 读取失败与全新安装同口径：应用默认收起集（fail-closed），
-    // 避免异常时意外亮出全部次要功能（用户改动会被下次成功保存覆盖）
-    disabledTabs.value = [...DEFAULT_DISABLED_TABS]
+      // 恢复上次激活的 Tab：重启后回到用户离开时的模块，而非固定剪贴板。
+      // 放在 disabled 解析之后，恢复目标若已被禁用则保持默认剪贴板。
+      try {
+        const last = await dbService.getKeyValue(LAST_TAB_KEY)
+        if (
+          typeof last === 'string' &&
+          validKeys.has(last as TabKey) &&
+          !disabledTabs.value.includes(last as TabKey)
+        ) {
+          activeTabRef.value = last as TabKey
+        }
+      } catch { /* 读取失败保持默认剪贴板 */ }
+      return
+    } catch (e) {
+      if (attempt >= 4) {
+        // 重试耗尽才降级：fail-closed 应用默认收起集（避免异常时意外亮出全部次要功能），
+        // 并留日志供定位——此前此处完全静默，"丢配置"无从排查
+        console.error('[useTabs] 导航配置读取失败（已重试 3 次），本次会话应用默认导航:', e)
+        disabledTabs.value = [...DEFAULT_DISABLED_TABS]
+        return
+      }
+      await new Promise(r => setTimeout(r, 300 * attempt))
+    }
   }
 }
 
 // 模块加载即异步读取配置（fire-and-forget）：读取完成后响应式刷新 TitleBar / 设置页
 void loadNavConfig()
 
-async function saveNavConfig(): Promise<void> {
+async function saveNavConfig(): Promise<boolean> {
   const all = tabItems.map(t => t.key)
   // 合并兜底：保证 order 覆盖全部 tab（新增 tab 追加到末尾）；设置归一固定最末
   const merged = withSettingLast([...tabOrder.value.filter(k => all.includes(k)), ...all.filter(k => !tabOrder.value.includes(k))])
   tabOrder.value = merged
-  try {
-    await dbService.setKeyValue(NAV_CONFIG_KEY, JSON.stringify({ order: merged, disabled: disabledTabs.value }))
-  } catch { /* 忽略写入失败 */ }
+  // 写失败不再静默：短暂退避重试（锁竞争/瞬时故障），仍失败则记日志并返回 false
+  // 供调用方提示用户——静默丢写 = 用户改动看似生效、重启即"忘记"
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await dbService.setKeyValue(NAV_CONFIG_KEY, JSON.stringify({ order: merged, disabled: disabledTabs.value }))
+      return true
+    } catch (e) {
+      if (attempt >= 3) {
+        console.error('[useTabs] 导航配置写入失败（已重试 2 次），本次改动可能在重启后丢失:', e)
+        return false
+      }
+      await new Promise(r => setTimeout(r, 250 * attempt))
+    }
+  }
 }
 
 /** 内置项：剪贴板 / 设置 强制保留，防止用户无法访问功能入口 */
@@ -146,9 +168,10 @@ export function getVisibleTabItems(): TabItem[] {
 
 // ===== 导航配置操作 =====
 
-/** 设置 tab 启用状态：剪贴板/设置强制保留；禁用当前激活 tab 时自动切回剪贴板 */
-export function setTabEnabled(key: TabKey, enabled: boolean) {
-  if (isTabLocked(key) && !enabled) return
+/** 设置 tab 启用状态：剪贴板/设置强制保留；禁用当前激活 tab 时自动切回剪贴板。
+ *  返回持久化结果（true = 已落库），供调用方在失败时提示用户 */
+export function setTabEnabled(key: TabKey, enabled: boolean): Promise<boolean> {
+  if (isTabLocked(key) && !enabled) return Promise.resolve(false)
   const set = new Set(disabledTabs.value)
   if (enabled) set.delete(key)
   else set.add(key)
@@ -158,7 +181,7 @@ export function setTabEnabled(key: TabKey, enabled: boolean) {
     activeTabRef.value = 'clip'
     void dbService.setKeyValue(LAST_TAB_KEY, 'clip').catch(() => {})
   }
-  void saveNavConfig()
+  return saveNavConfig()
 }
 
 /** 切换 tab 启用状态（设置页开关使用） */
@@ -205,6 +228,6 @@ export function reorderTab(fromKey: TabKey, toKey: TabKey) {
 }
 
 /** 持久化导航顺序/显隐配置（拖拽排序结束时调用） */
-export function persistNavConfig(): Promise<void> {
+export function persistNavConfig(): Promise<boolean> {
   return saveNavConfig()
 }

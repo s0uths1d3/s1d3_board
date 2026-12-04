@@ -14,7 +14,7 @@ export interface SchemeRepository {
     saveClipScheme(scheme: ClipScheme): Promise<void>;
     deleteClipScheme(id: string): Promise<void>;
     /** 记录一次强信号用户动作（paste / pin），顺带裁剪只保留最近 500 条 */
-    insertClipHabit(h: { contentHash: string; extractorId: string; action: 'paste' | 'pin'; segmentText: string }): Promise<void>;
+    insertClipHabit(h: { contentHash: string; extractorId: string; action: 'paste' | 'pin' | 'copy'; segmentText: string }): Promise<void>;
     /** 偏好摘要：最近 100 次 paste 中，各提取器产出被粘贴的次数（降序 Top5） */
     fetchHabitDigest(): Promise<Array<{ extractorId: string; count: number }>>;
     /** 读取 AI 结果缓存：窗口期内命中返回输出，过期/不存在返回 null（windowSec = 0 表示每次重新生成） */
@@ -96,7 +96,7 @@ export function createSchemeRepository({ conn }: { conn: DatabaseConnection }): 
         async insertClipHabit(h: {
             contentHash: string;
             extractorId: string;
-            action: 'paste' | 'pin';
+            action: 'paste' | 'pin' | 'copy';
             segmentText: string;
         }): Promise<void> {
             const db = await conn.ready();
@@ -132,10 +132,17 @@ export function createSchemeRepository({ conn }: { conn: DatabaseConnection }): 
 
         async setAiCache(key: string, output: string): Promise<void> {
             const db = await conn.ready();
+            const now = Date.now();
             await db.execute(
                 'INSERT INTO clip_ai_cache (key, output, created_at) VALUES ($1, $2, $3) ' +
                 'ON CONFLICT(key) DO UPDATE SET output = $2, created_at = $3',
-                [key, output, Date.now()],
+                [key, output, now],
+            );
+            // FIFO 上限 10 条：命中判定只看"是否仍在最近 10 条内"，超出裁掉最旧的
+            // （含写入时间被刷新过的条目——按 created_at 降序保留最新 10 条）
+            await db.execute(
+                'DELETE FROM clip_ai_cache WHERE key NOT IN ' +
+                '(SELECT key FROM clip_ai_cache ORDER BY created_at DESC LIMIT 10)',
             );
         },
     };

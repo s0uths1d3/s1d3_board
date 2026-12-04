@@ -426,7 +426,7 @@ onBeforeUnmount(() => dismissImagePreview());
       </div>
       <div class="no-drag flex items-center gap-2">
         <button
-            class="flex h-7 w-7 items-center justify-center rounded-full text-ink-soft transition-all duration-300 ease-soft hover:bg-secondary hover:shadow-xs"
+            class="flex h-7 w-7 items-center justify-center rounded-full text-ink-soft transition-all duration-200 ease-soft hover:bg-secondary hover:shadow-xs active:scale-90"
             v-tip="t('titlebar.minimize')"
             @click="minimizeWin"
         >
@@ -439,7 +439,7 @@ onBeforeUnmount(() => dismissImagePreview());
             v-tip="t('titlebar.close')"
             @click="closeWin"
         >
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="ico ico-x h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
@@ -459,12 +459,12 @@ onBeforeUnmount(() => dismissImagePreview());
               tabindex="-1"
               class="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs text-ink-soft transition-all duration-300 ease-soft hover:bg-secondary hover:text-ink"
           >
-            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-tag h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 4h18l-7 8.5V19l-4 2v-8.5L3 4z" />
             </svg>
             <span :class="filter === 'all' ? '' : 'text-ink'">{{ filterLabel }}</span>
             <span class="rounded-full bg-secondary px-1.5 text-[10px] tabular-nums text-ink-soft">{{ filteredItems.length }}</span>
-            <svg class="h-3 w-3 opacity-60 transition-transform duration-200" :class="open ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-chev h-3 w-3 opacity-60" :class="open ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
@@ -499,12 +499,12 @@ onBeforeUnmount(() => dismissImagePreview());
               tabindex="-1"
               class="flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs text-ink-soft transition-all duration-300 ease-soft hover:bg-secondary hover:text-ink"
           >
-            <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-cal h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4" width="18" height="18" rx="2" />
               <path d="M16 2v4M8 2v4M3 10h18" />
             </svg>
             <span class="truncate" :class="dateFilter === 'all' ? '' : 'text-ink'">{{ dateFilterLabel }}</span>
-            <svg class="h-3 w-3 opacity-60 transition-transform duration-200" :class="open ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-chev h-3 w-3 opacity-60" :class="open ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
@@ -560,10 +560,10 @@ onBeforeUnmount(() => dismissImagePreview());
           <button
               type="button"
               tabindex="-1"
-              class="flex h-7 w-7 items-center justify-center rounded-full text-ink-soft transition-all duration-300 ease-soft hover:bg-secondary hover:shadow-xs"
+              class="flex h-7 w-7 items-center justify-center rounded-full text-ink-soft transition-all duration-200 ease-soft hover:bg-secondary hover:shadow-xs active:scale-90"
               v-tip="t('island_history.export')"
           >
-            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="ico ico-chev h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <path d="m7 10 5 5 5-5" />
               <path d="M12 15V3" />
@@ -652,7 +652,7 @@ onBeforeUnmount(() => dismissImagePreview());
               : 'text-ink-soft hover:bg-secondary hover:text-ink'"
           @click="onClear"
       >
-        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="ico ico-trash h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 6h18" />
           <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
@@ -667,7 +667,7 @@ onBeforeUnmount(() => dismissImagePreview());
     </div>
     <div v-else-if="items.length === 0" class="flex flex-1 flex-col items-center justify-center gap-3 text-ink-soft">
       <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary/70">
-        <svg class="h-7 w-7 text-ink-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="ico ico-float h-7 w-7 text-ink-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="8" width="18" height="8" rx="4" />
           <circle cx="9" cy="12" r="1" fill="currentColor" stroke="none" />
           <circle cx="13" cy="12" r="1" fill="currentColor" stroke="none" />

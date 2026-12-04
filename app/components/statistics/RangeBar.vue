@@ -92,7 +92,7 @@ function shift(delta: number) {
         <!-- 左箭头：上一阶段（自定义/禁用切换范围时置灰） -->
         <button
           type="button"
-          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ease-soft"
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-soft active:scale-90"
           :class="leftDisabled ? 'cursor-not-allowed text-ink-faint/40' : 'text-gold hover:bg-secondary'"
           :disabled="leftDisabled"
           v-tip="t('statistics.prev_phase')"
@@ -137,7 +137,7 @@ function shift(delta: number) {
         <!-- 右箭头：下一阶段（自定义/禁用切换范围/已是当前阶段时置灰） -->
         <button
           type="button"
-          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ease-soft"
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-soft active:scale-90"
           :class="rightDisabled ? 'cursor-not-allowed text-ink-faint/40' : 'text-gold hover:bg-secondary'"
           :disabled="rightDisabled"
           v-tip="t('statistics.next_phase')"

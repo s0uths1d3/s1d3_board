@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import clipboardService from '~/src/db/dbService';
 import type { PinnedClip } from '~/src/entities';
 import { useFormatDate } from '~/composables/useFormatDate';
@@ -10,7 +10,7 @@ import { notifyIsland, type IslandKind } from '~/composables/useCopyIsland';
 import { useLongPressReorder } from '~/composables/useLongPressReorder';
 import DeleteConfirm from '~/components/common/DeleteConfirm.vue';
 import PinnedGroupBar from '~/components/pinned/PinnedGroupBar.vue';
-import { initPinnedGroups, registerPinnedGroupRefresh } from '~/src/commands/local/pinnedGroups';
+import { initPinnedGroups, registerPinnedGroupRefresh, draggingPinnedClip } from '~/src/commands/local/pinnedGroups';
 
 const { t } = useI18n();
 const formatDateLocalized = useFormatDate();
@@ -120,7 +120,11 @@ const pinnedReorder = useLongPressReorder({
     });
   },
   onDrop: () => { void persistOrder(); },
-  onStateChange: (k) => { draggingId.value = k == null ? null : Number(k); },
+  onStateChange: (k) => {
+    draggingId.value = k == null ? null : Number(k);
+    // 共享拖拽项给分组栏：拖拽期间分组胶囊高亮为可放置目标，松手命中即跨组移动
+    draggingPinnedClip.value = k == null ? null : (clips.value.find(c => String(c.id) === k) ?? null);
+  },
 });
 
 /** 拖拽落位：整列回填手动顺序（sort_order 从 1 起，0 保留为「未排序」标记，
@@ -140,8 +144,66 @@ async function persistOrder() {
 function onCardPointerDown(item: PinnedClip, e: PointerEvent) {
   if (editingId.value != null) return;
   if ((e.target as HTMLElement).closest('input, textarea, button, a, select')) return;
+  pressPoint = { x: e.clientX, y: e.clientY };
   pinnedReorder.pressStart(String(item.id), e);
 }
+
+// ===== 拖拽跟随 + 距离缩放 =====
+/** 拖拽中的卡片跟随指针移动（保持按下时的抓取偏移），并按指针到最近分组胶囊的
+ *  距离连续缩放：远离分组 = 原始 100%（最大值），越靠近可放置胶囊越小（最低 50%），
+ *  smoothstep 过渡——"可放入分组"的连续视觉反馈。胶囊矩形在拖拽开始时缓存一次
+ *  （拖拽中不变），指针移动只做纯几何计算（rAF 节流）。transform 加在内层卡片体上，
+ *  与重排 FLIP（动画作用在外层 .pinned-card）互不覆盖。 */
+const dragFollow = ref<{ dx: number; dy: number; scale: number } | null>(null);
+let pressPoint = { x: 0, y: 0 };
+let pillRects: DOMRect[] = [];
+const DRAG_SCALE_MIN = 0.5;
+/** 距最近胶囊 ≤ 该距离开始渐进缩小（px） */
+const DRAG_SCALE_RANGE = 240;
+
+function scaleAtDistance(x: number, y: number): number {
+  let best = Infinity;
+  for (const r of pillRects) {
+    const dx = Math.max(r.left - x, 0, x - r.right);
+    const dy = Math.max(r.top - y, 0, y - r.bottom);
+    const d = Math.hypot(dx, dy);
+    if (d < best) best = d;
+  }
+  if (!Number.isFinite(best)) return 1;
+  const t = Math.max(0, Math.min(1, 1 - best / DRAG_SCALE_RANGE));
+  const s = t * t * (3 - 2 * t); // smoothstep
+  return 1 - (1 - DRAG_SCALE_MIN) * s;
+}
+
+let followRaf = 0;
+let followPoint: { x: number; y: number } | null = null;
+function onDocPointerMove(e: PointerEvent) {
+  followPoint = { x: e.clientX, y: e.clientY };
+  if (followRaf) return;
+  followRaf = requestAnimationFrame(() => {
+    followRaf = 0;
+    if (!followPoint) return;
+    dragFollow.value = {
+      dx: followPoint.x - pressPoint.x,
+      dy: followPoint.y - pressPoint.y,
+      scale: scaleAtDistance(followPoint.x, followPoint.y),
+    };
+  });
+}
+
+watch(draggingId, (k) => {
+  if (k != null) {
+    pillRects = Array.from(document.querySelectorAll<HTMLElement>('[data-pinned-group-drop]'))
+      .map(el => el.getBoundingClientRect());
+    dragFollow.value = { dx: 0, dy: 0, scale: 1 };
+    document.addEventListener('pointermove', onDocPointerMove);
+  } else {
+    document.removeEventListener('pointermove', onDocPointerMove);
+    if (followRaf) { cancelAnimationFrame(followRaf); followRaf = 0; }
+    followPoint = null;
+    dragFollow.value = null;
+  }
+});
 
 /** 卡片点击：长按拖拽结束后的 click 抑制选中切换（拖动 ≠ 点击） */
 function onCardClick(idx: number) {
@@ -362,6 +424,11 @@ onUnmounted(() => {
   unregisterGroupRefresh = null;
   flipAnims.forEach(a => a.cancel());
   flipAnims.clear();
+  draggingPinnedClip.value = null;
+  // 拖拽跟随监听可能在拖拽中卸载（watch 已随组件停止）：手动解除文档级监听与节流帧
+  document.removeEventListener('pointermove', onDocPointerMove);
+  if (followRaf) { cancelAnimationFrame(followRaf); followRaf = 0; }
+  dragFollow.value = null;
 });
 </script>
 
@@ -376,7 +443,7 @@ onUnmounted(() => {
       <p v-if="loading && clips.length === 0" class="mb-2 text-sm text-ink-faint">{{ t('common.loading') }}</p>
       <!-- 空状态：与待办/便签页同款「大图标 + 主文案 + 次级引导」居中样式（图钉图标与常用剪贴语义一致） -->
       <div v-if="!loading && clips.length === 0" class="py-20 text-center">
-        <svg class="mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="ico ico-float mx-auto mb-4 h-24 w-24 text-ink-faint/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 17v5" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
         </svg>
         <p class="text-lg text-ink-faint">{{ t('clip.pinned_empty') }}</p>
@@ -397,7 +464,12 @@ onUnmounted(() => {
               class="pinned-card"
               :data-idx="entry.idx"
               :data-reorder-key="String(entry.item.id)"
-              :class="selectedIndex === entry.idx ? 'is-selected' : ''"
+              :class="[
+                selectedIndex === entry.idx ? 'is-selected' : '',
+                // 拖拽中关闭命中：卡片跟随指针悬在胶囊上时，指针事件穿透到下层，
+                // 分组栏的 pointermove 才能以 e.target 命中胶囊（悬停放大反馈）
+                draggingId === entry.item.id ? 'pointer-events-none' : '',
+              ]"
               @pointerdown="onCardPointerDown(entry.item, $event)"
               @click="onCardClick(entry.idx)"
           >
@@ -407,6 +479,13 @@ onUnmounted(() => {
                 draggingId == null && selectedIndex === entry.idx ? 'border-gold ring-2 ring-gold/60' : 'border-accent',
                 draggingId === entry.item.id ? 'cursor-grabbing opacity-50 scale-[0.98]' : '',
               ]"
+              :style="draggingId === entry.item.id && dragFollow
+                ? {
+                    // 跟随指针 + 距分组距离缩放；关掉 transition-all 避免 transform 逐帧更新被过渡拖慢
+                    transform: `translate(${dragFollow.dx}px, ${dragFollow.dy}px) scale(${dragFollow.scale})`,
+                    transitionProperty: 'none',
+                  }
+                : undefined"
           >
             <!-- 卡片主体（长按 0.5s 可拖动排序；输入/按钮区按下不触发） -->
             <div class="relative select-none" v-tip="t('clip.pinned_drag_hint')">
@@ -496,15 +575,15 @@ onUnmounted(() => {
                 <!-- 操作按钮（编辑/置顶/删除） -->
                 <div class="flex items-center gap-1 border-t border-accent/50 px-3 py-2">
                   <button type="button" class="btn-soft btn-circle p-1" v-tip="t('common.edit')" @click="startEdit(entry.item)" @pointerdown.stop.prevent>
-                    <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
+                    <svg class="ico ico-tag size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
                   </button>
                   <button type="button" class="btn-soft btn-circle p-1" v-tip="entry.item.pinned_at ? t('clip.unpinned') : t('clip.pinned')" @click="togglePin(entry.item)" @pointerdown.stop.prevent>
-                    <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg class="ico ico-pin size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
                     </svg>
                   </button>
                   <button type="button" class="btn-soft btn-circle p-1 text-danger" v-tip="t('common.delete')" @click="requestDelete(entry.item)" @pointerdown.stop.prevent>
-                    <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
+                    <svg class="ico ico-trash size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
                   </button>
                 </div>
               </template>
