@@ -205,7 +205,7 @@ export function createTodoRepository({ conn, recordStats }: { conn: DatabaseConn
             // sort_order 未显式提供（null）时自动取同父级（parent_id IS $19 兼容 NULL 顶级作用域）
             // 未删除兄弟的最大值 +1；软删兄弟占用的序号释放回收
             await db.execute(
-                "INSERT INTO todo (id, title, description, completed, priority, priority_level, category, created_at, updated_at, dueDate, remind_mode, remind_at, remind_rules, recurrence, parent_id, tags, links, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, COALESCE($18, (SELECT MAX(sort_order) + 1 FROM todo WHERE deleted_at IS NULL AND parent_id IS $19)))",
+                "INSERT INTO todo (id, title, description, completed, priority, priority_level, category, created_at, updated_at, dueDate, remind_mode, remind_at, remind_rules, recurrence, parent_id, tags, links, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, COALESCE($18, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM todo WHERE deleted_at IS NULL AND parent_id IS $19)))",
                 [todo.id, todo.title, todo.description || '', todo.completed, tierOf(level), level, todo.category || '', now, now, todo.dueDate || '', todo.remindMode || 'smart', todo.remindAt || '', stringifyRemindRules(todo.remindRules), stringifyRecurrence(todo.recurrence), todo.parentId ?? null, stringifyTags(todo.tags), stringifyLinks(todo.links), todo.sortOrder ?? null, todo.parentId ?? null]
             );
             // 统计埋点（fire-and-forget）：新建待办 +1，并累计任务标题+描述的字符数
