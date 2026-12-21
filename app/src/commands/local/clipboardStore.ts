@@ -2,6 +2,7 @@ import { ref, computed, nextTick } from 'vue';
 import type { ClipboardData } from '~/src/entities';
 import clipboardService from '~/src/db/dbService';
 import { bus } from '~/src/core/events';
+import { perfSpan, afterPaintEnd, endPasteE2EIfPending } from '~/src/core/perf';
 
 /**
  * 剪贴板列表共享状态
@@ -153,6 +154,8 @@ let inFlight = false;
 export async function fetchData() {
   if (inFlight) return;
   inFlight = true;
+  // 性能埋点：ui:fetchData = 查询 + 签名 + 赋值；ui:render = 赋值 → 双 rAF 首帧绘制
+  const endFetch = perfSpan('ui:fetchData');
   try {
     const limit = Math.max(data.value.length, PAGE_SIZE);
     const result = await clipboardService.fetchClipboardData(filter, { offset: 0, limit });
@@ -163,6 +166,7 @@ export async function fetchData() {
     if (signature === lastSignature) return; // 数据未变：跳过，零重渲染
     lastSignature = signature;
 
+    const endRender = perfSpan('ui:render');
     data.value = result;
     dataLength.value = data.value.length;
     hasMore.value = result.length >= limit;
@@ -174,11 +178,17 @@ export async function fetchData() {
     if (selectedRowIndex.value < 0) {
       selectedRowIndex.value = 0;
     }
+    // 首帧绘制后收尾：render 时长 + 粘贴端到端（paste:e2e）在真实可见时终止
+    afterPaintEnd(() => {
+      endRender({ rows: result.length });
+      endPasteE2EIfPending();
+    });
   } catch (err) {
     console.error(err);
     // 通知页面层提示（index.vue 弹错误 hint）：DB 故障时不再只表现为「列表静默没反应」
     bus.emit('clip:load-failed');
   } finally {
+    endFetch();
     inFlight = false;
   }
 }
@@ -188,6 +198,8 @@ export async function loadMoreClips() {
   if (inFlight || !hasMore.value) return;
   inFlight = true;
   loadingMore.value = true;
+  // 性能埋点：追加一页端到端（路径 B，含 sql:list + image:resolve 子段）
+  const end = perfSpan('ui:loadMore', { offset: data.value.length });
   try {
     const offset = data.value.length;
     const fetched = await clipboardService.fetchClipboardData(filter, { offset, limit: PAGE_SIZE });
@@ -200,6 +212,7 @@ export async function loadMoreClips() {
   } catch (err) {
     console.error('加载更多剪贴板失败:', err);
   } finally {
+    end();
     inFlight = false;
     loadingMore.value = false;
   }

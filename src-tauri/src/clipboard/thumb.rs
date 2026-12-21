@@ -155,17 +155,36 @@ pub async fn clipboard_capture_image(
 
 #[cfg(target_os = "windows")]
 fn platform_capture(app: &tauri::AppHandle, max_h: u32) -> Option<CapturedClipboardImage> {
-    with_clipboard_dib(|w, h, rgba| {
+    // 性能埋点：捕获命令分段计时（encode 落盘 / thumb / qr），println 输出到 dev 终端
+    let t_total = std::time::Instant::now();
+    let result = with_clipboard_dib(|w, h, rgba| {
         // 原图 PNG 只编码一次（Fast 压缩档，见 encode_rgba_png）：字节直接落盘。
         // 原图 data URL 不再随命令返回——多 MB 字符串跨 IPC 是截图入列/弹岛慢的
         // 大头，前端按需经 read_clipboard_image_file(s) 拉取（OS 页缓存，读刚刚写
         // 的文件近乎零成本）；编码失败/超限返回 None 整体回退旧链路
+        let t = std::time::Instant::now();
         let png_bytes = crate::clipboard::image_store::encode_rgba_png(w, h, rgba)?;
+        let encode_ms = t.elapsed().as_millis();
+
+        let t = std::time::Instant::now();
         let file_ref = crate::clipboard::image_store::save_png_bytes_image(app, &png_bytes)?;
+        let save_ms = t.elapsed().as_millis();
+
+        let t = std::time::Instant::now();
         let thumb = thumb_png(w, h, rgba, max_h);
+        let thumb_ms = t.elapsed().as_millis();
+
+        let t = std::time::Instant::now();
         let qr_text = scan_qr_rgba(w, h, rgba);
+        let qr_ms = t.elapsed().as_millis();
+
+        println!(
+            "[perf] clipboard_capture_image size={w}x{h} encode={encode_ms}ms save={save_ms}ms thumb={thumb_ms}ms qr={qr_ms}ms"
+        );
         Some(CapturedClipboardImage { file_ref, thumb, qr_text })
-    })
+    });
+    println!("[perf] clipboard_capture_image total={}ms", t_total.elapsed().as_millis());
+    result
 }
 
 #[cfg(not(target_os = "windows"))]

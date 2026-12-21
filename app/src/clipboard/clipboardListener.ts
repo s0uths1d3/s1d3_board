@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { onTextUpdate, onSomethingUpdate, readImageBase64, readFiles, startListening, hasHTML, readHtml } from 'tauri-plugin-clipboard-api';
 import { bus } from "../core/events";
+import { perfSpan, markPasteStart } from "../core/perf";
 import { appConnection } from "../core/db/appConnection";
 import { runDatabaseMigrations } from "../core/db/migrator";
 import { createSettingsRepository } from "../core/db/repositories/settingsRepository";
@@ -63,20 +64,25 @@ export async function startClipboardListener(): Promise<void> {
 
     // 文本更新
     unlisteners.push(await onTextUpdate(async (newText) => {
+        // 性能埋点：粘贴入板端到端（路径 A）。skipped 元数据标记被拦截的剪贴板事件，
+        // 不计入有效粘贴样本
+        const endPaste = perfSpan('paste:text:total');
         try {
             // 隐私模式：暂停一切记录（不落库 / 不弹岛 / 不解析）
-            if (isPrivacyPaused()) return;
+            if (isPrivacyPaused()) { endPaste({ skipped: 'privacy' }); return; }
             // 敏感内容防护：命中卡号 / 验证码 / 密码形态的文本不落库（默认开启，设置页可关）。
             // 拦截必须可感知——静默丢弃会让用户误以为「复制丢了」（粘贴出来的是上一条内容）。
             // 载荷为 i18n key（岛端翻译）：本模块若 import useI18n 会构成
             // dbService → 本模块 → useI18n → dbService 的模块级循环（TDZ 崩溃）
             if (isSensitiveFilterEnabled() && isSensitiveText(newText)) {
                 bus.emit('island:notice', 'clip.sensitive_blocked');
+                endPaste({ skipped: 'sensitive' });
                 return;
             }
             // 来源应用忽略名单：命中应用复制的内容不落库、不弹岛（按应用粒度的选择性忽略）
             const sourceApp = await queryForegroundApp();
-            if (isIgnoredApp(sourceApp)) return;
+            if (isIgnoredApp(sourceApp)) { endPaste({ skipped: 'ignored_app' }); return; }
+            markPasteStart();
             // 富文本保留：剪贴板同时含 text/html 时按 html 条目入库——content 存纯文本兜底
             // （列表/搜索/tooltip 全链路按纯文本工作），html_content 单独存 HTML 源码（粘贴还原用）。
             // readHtml 可能回传 CF_HTML 全文（含 <!--StartFragment--> 注释框架），裁出真实片段；
@@ -95,6 +101,8 @@ export async function startClipboardListener(): Promise<void> {
             bus.emit('clipboard:changed');
         } catch (err) {
             console.error('保存剪贴板文本失败:', err);
+        } finally {
+            endPaste();
         }
     }));
 
@@ -149,6 +157,10 @@ export async function tryCaptureClipboardImage(): Promise<boolean> {
         // 来源应用忽略名单：命中应用复制的图片不落盘、不落库、不弹岛
         const sourceApp = await queryForegroundApp();
         if (isIgnoredApp(sourceApp)) return false;
+        // 性能埋点：图片粘贴入板端到端（路径 A）+ 捕获命令分段
+        const endTotal = perfSpan('paste:image:total');
+        markPasteStart();
+        const endInvoke = perfSpan('paste:image:invoke');
         // ===== 快速通道（Windows）：单命令捕获 =====
         // 旧链路 readImageBase64（数 MB IPC）→ save_clipboard_image（数 MB 回传落盘）→
         // clipboard_image_thumb（重复读剪贴板）把原图跨进程搬运 3 次，串行排队是
@@ -158,6 +170,7 @@ export async function tryCaptureClipboardImage(): Promise<boolean> {
         const captured = await invoke<{ fileRef: string; thumb: string | null; qrText: string | null } | null>(
             'clipboard_capture_image', { maxH: 384 },
         ).catch(() => null);
+        endInvoke();
         if (captured?.fileRef) {
             // 后台按引用读盘预热解析缓存（刚写的文件在 OS 页缓存，近乎零成本）：
             // 随后的列表刷新 resolveImageRows 命中缓存，新图不再触发额外读盘
@@ -169,11 +182,12 @@ export async function tryCaptureClipboardImage(): Promise<boolean> {
             await repo.saveClipboard(captured.fileRef, 'image', sourceApp, captured.qrText ?? '', captured.fileRef);
             // 写库成功后通知前端列表立即刷新（事件驱动，替代每秒轮询）
             bus.emit('clipboard:changed');
+            endTotal({ channel: 'fast' });
             return true;
         }
         // ===== 旧链路（回退） =====
         const base64 = await readImageBase64();
-        if (!base64) return false;
+        if (!base64) { endTotal({ channel: 'fallback', empty: true }); return false; }
         // 拼上 data URL 前缀（无前缀时浏览器会把它当相对路径向 dev server 发请求导致 431）
         const dataUrl = base64.startsWith('data:')
             ? base64
@@ -209,6 +223,7 @@ export async function tryCaptureClipboardImage(): Promise<boolean> {
         await repo.saveClipboard(storeContent, 'image', sourceApp, qrScanned ? (qrText ?? '') : null, dataUrl);
         // 写库成功后通知前端列表立即刷新（事件驱动，替代每秒轮询）
         bus.emit('clipboard:changed');
+        endTotal({ channel: 'fallback' });
         return true;
     } finally {
         capturingImage = false;

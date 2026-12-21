@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { perfSpan } from '../perf';
 
 /**
  * 图片文件引用（imgfile:）读写边界（core/db）：
@@ -84,37 +85,51 @@ export async function resolveImageContent(content: string): Promise<string> {
  * （单次往返拉整页，取代逐图往返），Rust 侧 async 执行不阻塞事件循环。
  */
 export async function resolveImageRows<T extends { type?: string; content: string }>(rows: T[]): Promise<T[]> {
+    // 性能埋点：图片引用解析（路径 B 重点怀疑段：未命中缓存的批量读盘）
+    const end = perfSpan('image:resolve', { rows: rows.length });
     // 收集未命中的 imgfile 行（同引用多行归并到同一次读取）
     const pending = new Map<string, T[]>();
-    for (const row of rows) {
-        if (row.type !== 'image' || !row.content.startsWith(IMAGE_FILE_PREFIX)) continue;
-        const cached = resolveCacheGet(row.content);
-        if (cached !== undefined) {
-            row.content = cached;
-            continue;
+    try {
+        for (const row of rows) {
+            if (row.type !== 'image' || !row.content.startsWith(IMAGE_FILE_PREFIX)) continue;
+            const cached = resolveCacheGet(row.content);
+            if (cached !== undefined) {
+                row.content = cached;
+                continue;
+            }
+            const group = pending.get(row.content);
+            if (group) group.push(row);
+            else pending.set(row.content, [row]);
         }
-        const group = pending.get(row.content);
-        if (group) group.push(row);
-        else pending.set(row.content, [row]);
-    }
-    if (pending.size > 0) {
-        const keys = [...pending.keys()];
-        try {
-            const urls = await invoke<(string | null)[]>(
-                'read_clipboard_image_files',
-                { files: keys.map(k => k.slice(IMAGE_FILE_PREFIX.length)) },
-            );
-            keys.forEach((key, i) => {
-                const url = urls[i];
-                if (!url) return; // 文件缺失：content 保持 imgfile: 引用（裂图可感知，与旧语义一致）
-                resolveCachePut(key, url);
-                for (const row of pending.get(key) ?? []) row.content = url;
-            });
-        } catch {
-            // 批量失败：保留 imgfile 引用不动，下次刷新重试
+        if (pending.size > 0) {
+            const keys = [...pending.keys()];
+            try {
+                // 分片读取（8 张/片）：整页图片一次 IPC 会拼出数十 MB 的单条 JSON 消息
+                // （30 张 800x600 PNG 压测约 30MB），传输 + 大字符串分配的 GC 压力表现为
+                // 滚动进图片密集区时整段卡顿（image:resolve 尾部实测 385ms）；分片压平
+                // 单条消息峰值，总往返次数仍是常数级，分片失败保留引用下次刷新重试
+                const CHUNK = 8;
+                for (let i = 0; i < keys.length; i += CHUNK) {
+                    const chunkKeys = keys.slice(i, i + CHUNK);
+                    const urls = await invoke<(string | null)[]>(
+                        'read_clipboard_image_files',
+                        { files: chunkKeys.map(k => k.slice(IMAGE_FILE_PREFIX.length)) },
+                    );
+                    chunkKeys.forEach((key, j) => {
+                        const url = urls[j];
+                        if (!url) return; // 文件缺失：content 保持 imgfile: 引用（裂图可感知，与旧语义一致）
+                        resolveCachePut(key, url);
+                        for (const row of pending.get(key) ?? []) row.content = url;
+                    });
+                }
+            } catch {
+                // 批量失败：保留 imgfile 引用不动，下次刷新重试
+            }
         }
+        return rows;
+    } finally {
+        end({ pending: pending.size });
     }
-    return rows;
 }
 
 /** 删除图片条目对应的原图文件（fire-and-forget）：引用形如 imgfile:<名> 时调 Rust 删除，
