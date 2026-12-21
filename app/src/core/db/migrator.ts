@@ -129,6 +129,41 @@ const CANONICAL_INDEXES: string[] = [
     'CREATE INDEX IF NOT EXISTS idx_clip_updated ON clipboard (updated_at DESC)',
 ];
 
+/**
+ * 存量卡点库补列清单（幂等，列已存在时 ALTER 报 duplicate column 吞掉）：
+ * 迁移链曾因 v7 duplicate column 在全新库中断（详见 Rust v7 注释），部分线上库的
+ * _sqlx_migrations 停在 v6 且因 checksum 校验失败跳过迁移链——这些库的表缺 v7+ 列，
+ * 所有 INSERT 报 no such column。此处按 Rust 迁移链同 DDL 逐列补齐。
+ */
+const HEAL_COLUMNS: Array<[table: string, ddl: string]> = [
+    ['clipboard', "ALTER TABLE clipboard ADD COLUMN source_app TEXT"],
+    ['clipboard', "ALTER TABLE clipboard ADD COLUMN qr_text TEXT"],
+    ['clipboard', "ALTER TABLE clipboard ADD COLUMN html_content TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN remind_mode TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN remind_at TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN priority_level INTEGER"],
+    ['todo', "ALTER TABLE todo ADD COLUMN remind_rules TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN recurrence TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN parent_id TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN tags TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0"],
+    ['todo', "ALTER TABLE todo ADD COLUMN deleted_at TEXT"],
+    ['todo', "ALTER TABLE todo ADD COLUMN links TEXT"],
+    ['note', "ALTER TABLE note ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"],
+    ['note', "ALTER TABLE note ADD COLUMN tags TEXT"],
+    ['note', "ALTER TABLE note ADD COLUMN deleted_at TEXT"],
+    ['note', "ALTER TABLE note ADD COLUMN remind_at TEXT"],
+    ['note', "ALTER TABLE note ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0"],
+    ['pinned_clip', "ALTER TABLE pinned_clip ADD COLUMN tags TEXT"],
+    ['pinned_clip', "ALTER TABLE pinned_clip ADD COLUMN group_id INTEGER NOT NULL DEFAULT 1"],
+    ['daily_stat', "ALTER TABLE daily_stat ADD COLUMN todo_reminded INTEGER NOT NULL DEFAULT 0"],
+    ['daily_stat', "ALTER TABLE daily_stat ADD COLUMN tab_app_usage INTEGER NOT NULL DEFAULT 0"],
+    ['daily_stat', "ALTER TABLE daily_stat ADD COLUMN tab_calendar INTEGER NOT NULL DEFAULT 0"],
+    ['daily_stat', "ALTER TABLE daily_stat ADD COLUMN clip_screenshot INTEGER NOT NULL DEFAULT 0"],
+    ['daily_stat', "ALTER TABLE daily_stat ADD COLUMN clip_cut INTEGER NOT NULL DEFAULT 0"],
+    ['daily_stat', "ALTER TABLE daily_stat ADD COLUMN ai_analysis INTEGER NOT NULL DEFAULT 0"],
+];
+
 // 进程级 once 守卫：迁移只跑一次；失败清空 in-flight，下次调用重试（与原 ensureDbInitialized
 // 失败后整体重试 initDatabase 的语义一致）
 let migrationsDone = false;
@@ -156,6 +191,12 @@ export function runDatabaseMigrations(conn: DatabaseConnection): Promise<void> {
             } catch (e) {
                 console.warn('[db] 兜底建索引失败:', e);
             }
+        }
+        // 存量卡点库补列（v7+ 缺失列；幂等，duplicate column 吞错）
+        for (const [, ddl] of HEAL_COLUMNS) {
+            try {
+                await db.execute(ddl);
+            } catch { /* 列已存在（迁移链已应用）：忽略 */ }
         }
         // v25 列兜底（幂等）：线上实测存在「运行旧可执行文件 → Rust 迁移链停在不带该列的
         // 旧版本」（_sqlx_migrations 停在 v6），CREATE TABLE IF NOT EXISTS 对已存在的表

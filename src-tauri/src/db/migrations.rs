@@ -245,11 +245,16 @@ CREATE TABLE IF NOT EXISTS daily_stat
                         },
                         Migration {
                             version: 7,
-                            description: "Add todo_chars column to daily_stat for todo content volume statistics",
+                            description: "No-op: todo_chars already covered by v6 daily_stat DDL (legacy duplicate-column fix)",
                             kind: MigrationKind::Up,
                             sql: r#"
--- 待办内容量：新建待办时累计标题+描述字符数（与 clip_chars 类似的"内容量"口径）
-ALTER TABLE daily_stat ADD COLUMN todo_chars INTEGER NOT NULL DEFAULT 0;
+-- 历史遗留修复：v6 的 daily_stat 建表 DDL 已包含 todo_chars 列，本迁移原为
+-- ALTER TABLE daily_stat ADD COLUMN todo_chars —— 在全新库上必报 duplicate column，
+-- 导致整条迁移链在 v7 中断（v8+ 全部缺失，所有 INSERT 语句报 no such column，
+-- 表现为新用户全部新建功能不可用）。
+-- 现网无任何数据库成功应用过本版本（迁移链从未跑通 v7），改写本版本文本不影响
+-- 任何存量库的 checksum 校验；存量库的 daily_stat 已含 todo_chars，无需任何动作。
+SELECT 1;
                             "#
                         },
                         Migration {
@@ -416,8 +421,12 @@ CREATE TABLE clipboard_v18
 INSERT INTO clipboard_v18
     (id, content, created_at, source, is_favorite, category, count, updated_at, type, source_app, qr_text, html_content)
 SELECT
-    id, content, created_at, source, is_favorite, category, count, updated_at, type, source_app, qr_text, NULL
+    id, content, created_at, source, is_favorite, category, count, updated_at, type, NULL, NULL, NULL
 FROM clipboard;
+-- 注意：这里不能 SELECT source_app / qr_text —— 迁移链历史上从未在任何真实库上跑过
+-- v7+（v7 duplicate column 中断），现存库的 clipboard 均无这两列，硬引用会使 v18 本身
+-- 失败（全新用户报错根因之一）。NULL 化无数据可丢：qr_text 由前端首次可见时惰性补扫
+-- 自愈（decodeQrText），source_app 为展示性元数据。
 
 DROP TABLE clipboard;
 ALTER TABLE clipboard_v18 RENAME TO clipboard;
@@ -509,15 +518,18 @@ ALTER TABLE daily_stat ADD COLUMN clip_screenshot INTEGER NOT NULL DEFAULT 0;
                             description: "Create pinned_groups and add pinned_clip.group_id",
                             kind: MigrationKind::Up,
                             sql: r#"
--- 常用剪贴分组：分组独立存放常用剪贴内容，可重命名 / 排序 / 删除；默认提供一个主分组
+-- 常用剪贴分组：分组独立存放常用剪贴内容，可重命名 / 排序 / 删除；默认提供一个主分组。
+-- description 列直接并入建表 DDL（原 v25 单独 ALTER——前端兜底建的表已含该列会报
+-- duplicate column；本链从未在真实库上跑过 v24+，并入无 checksum 风险）
 CREATE TABLE IF NOT EXISTS pinned_groups
 (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT NOT NULL,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 初始默认分组（幂等：仅当表内无任何分组时插入）
@@ -533,11 +545,37 @@ CREATE INDEX IF NOT EXISTS idx_pinned_group ON pinned_clip (group_id, sort_order
                         },
                         Migration {
                             version: 25,
-                            description: "Add pinned_groups.description (optional group tooltip description)",
+                            description: "No-op: pinned_groups.description already covered by v24 DDL (legacy duplicate-column fix)",
                             kind: MigrationKind::Up,
                             sql: r#"
--- 分组可选描述：分组管理面板可编辑，分组胶囊 hover 提示第二行展示
-ALTER TABLE pinned_groups ADD COLUMN description TEXT NOT NULL DEFAULT '';
+-- 历史遗留修复：description 列已并入 v24 建表 DDL（原 ALTER 在前端兜底已建表的
+-- 库上报 duplicate column；该链版本从未在真实库上应用过，改写无 checksum 风险）。
+SELECT 1;
+                            "#
+                        },
+                        Migration {
+                            version: 26,
+                            description: "Add composite index for clipboard list ordering (updated_at DESC, id DESC)",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 列表查询按 ORDER BY updated_at DESC, id DESC 排序：单列 idx_clip_updated 无法
+-- 覆盖 id 次序，SQLite 需对 SELECT *（含 html_content 长文本列）做临时 B-tree
+-- 全量排序——10 万行压测深分页单次查询尾部 600ms+。复合索引直接按索引序输出，
+-- 消除排序步骤（现有 idx_clip_updated 保留：部分查询仅按 updated_at 过滤仍可用）
+CREATE INDEX IF NOT EXISTS idx_clip_updated_id ON clipboard (updated_at DESC, id DESC);
+                            "#
+                        },
+                        Migration {
+                            version: 27,
+                            description: "Add daily_stat.clip_cut / ai_analysis columns (lost in historical refactor, stats page queried them)",
+                            kind: MigrationKind::Up,
+                            sql: r#"
+-- 历史丢失列修复：statsService / StatsPage / useCopyIsland 统计维度声明了
+-- clip_cut（剪切成功次数）与 ai_analysis（AI 分析次数），.docs/database.md 亦标注
+-- 「Rust 侧迁移补齐」，但迁移链自 bf50cbc 模块化重构以来从未包含对应迁移——
+-- 全新库统计页加载即报 no such column: clip_cut。此处补齐（列默认 0，存量数据无感）。
+ALTER TABLE daily_stat ADD COLUMN clip_cut INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE daily_stat ADD COLUMN ai_analysis INTEGER NOT NULL DEFAULT 0;
                             "#
                         }
     ]

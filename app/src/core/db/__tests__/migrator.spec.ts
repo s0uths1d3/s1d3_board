@@ -34,9 +34,13 @@ describe('migrator', () => {
         expect(executes.some((c: RecordedCall) => c.sql.includes('DROP TABLE'))).toBe(false);
         expect(executes.some((c: RecordedCall) => c.sql.includes('PRAGMA'))).toBe(false);
         expect(executes.some((c: RecordedCall) => c.sql.includes('clipboard_v18') || c.sql.includes('clipboard_fix') || c.sql.includes('clear_backup'))).toBe(false);
-        // 唯一的 ALTER：v25 列兜底（旧可执行文件迁移链停更时补 description 列）
+        // 唯一的表级 ALTER：v25 列兜底（旧可执行文件迁移链停更时补 description 列）
         expect(executes.some((c: RecordedCall) => c.sql.includes("ALTER TABLE pinned_groups ADD COLUMN description"))).toBe(true);
-        expect(executes.some((c: RecordedCall) => c.sql.includes('ALTER TABLE') && !c.sql.includes('pinned_groups'))).toBe(false);
+        // 存量卡点库补列（v7+ 缺失列，duplicate column 吞错）：覆盖 v18/v19/v20 等关键列
+        expect(executes.some((c: RecordedCall) => c.sql.includes("ALTER TABLE clipboard ADD COLUMN source_app"))).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql.includes("ALTER TABLE clipboard ADD COLUMN html_content"))).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql.includes("ALTER TABLE todo ADD COLUMN priority_level"))).toBe(true);
+        expect(executes.some((c: RecordedCall) => c.sql.includes("ALTER TABLE daily_stat ADD COLUMN clip_screenshot"))).toBe(true);
 
         // 幂等 once：第二次调用不重复执行
         const firstCount = executes.length;
