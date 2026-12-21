@@ -83,16 +83,32 @@ const searchInput = ref<InstanceType<typeof SearchInputBar> | null>(null);
 
 /** 剪贴板写库事件的去抖合并计时器（连续复制时避免频繁查库） */
 let clipChangeEventTimer: ReturnType<typeof setTimeout> | null = null;
+/** 上一次写库事件时间：空闲超 CLIP_CHANGE_IDLE_MS 后的首次复制跳过去抖 */
+let lastClipChangeAt = 0;
+/** 空闲判定阈值：超过视为「单次复制」而非连续复制风暴 */
+const CLIP_CHANGE_IDLE_MS = 1000;
 
 /**
  * 剪贴板内容入库事件（dbService 监听回调写库成功后派发）：
- * 去抖 150ms 后刷新列表，实现复制后近实时更新（取代每秒轮询）。
+ * - 空闲超过 1s 的首次复制：立即刷新，跳过去抖（性能压测定位：150ms 固定去抖占
+ *   空闲复制 paste:e2e 的 ~60%，P95 292ms 超出 200ms 验收线的根因；连续复制风暴
+ *   场景仍走 150ms 合并，行为不变）。fetchData 自带 inFlight 互斥，立即触发安全。
  * - 非 clip Tab 跳过（切回时已有补拉取）；
  * - 窗口隐藏时不跳过：后台保持列表最新，唤出窗口即所见即最新；
  * - fetchData 自带 inFlight 互斥与签名去重，事件重复触发安全。
  */
 function onClipboardChanged() {
   if (activeTab.value !== 'clip') return;
+  const isIdleFirst = Date.now() - lastClipChangeAt > CLIP_CHANGE_IDLE_MS;
+  lastClipChangeAt = Date.now();
+  if (isIdleFirst) {
+    if (clipChangeEventTimer) {
+      clearTimeout(clipChangeEventTimer);
+      clipChangeEventTimer = null;
+    }
+    void fetchData();
+    return;
+  }
   if (clipChangeEventTimer) return;
   clipChangeEventTimer = setTimeout(() => {
     clipChangeEventTimer = null;
