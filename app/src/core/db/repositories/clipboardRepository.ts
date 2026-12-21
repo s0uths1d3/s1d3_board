@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { DatabaseConnection } from '../connection';
 import type { ClipboardData } from '../../../entities';
 import { bus } from '../../events';
+import { perfSpan } from '../../perf';
 import { resolveImageRows, deleteImageFileByRef, invalidateImageCache } from '../imageRef';
 import { withPage, parseSearchTokens, searchPattern, createSearchMatcher, type PageQuery } from '../sql';
 import type { RecordStats } from './noteRepository';
@@ -210,15 +211,14 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats }: {
                 [excess]
             );
             if (victims.length === 0) return;
-            // 分批按 id 删除（SQL 参数上限约束；新插入的 updated_at 更大不会挤进候选集，集合稳定）
-            const ids = victims.map((v) => v.id);
-            for (let i = 0; i < ids.length; i += 500) {
-                const chunk = ids.slice(i, i + 500);
-                await conn.executeWithRetry(
-                    `DELETE FROM clipboard WHERE id IN (${chunk.map((_, j) => `$${j + 1}`).join(',')})`,
-                    chunk
-                );
-            }
+            // 单语句删除（子查询候选条件与上方 SELECT 完全一致）：
+            // 原分批按 id IN 删除（500/批）在 excess 达数万行时是数百次串行 IPC 往返，
+            // 压测 10 万行 excess 实测单次写库 2.4s（sql:save 尾部爆炸根因）；
+            // 新插入的 updated_at 更大不会挤进候选集，子查询集合与 victims 稳定一致
+            await conn.executeWithRetry(
+                "DELETE FROM clipboard WHERE id IN (SELECT id FROM clipboard WHERE is_favorite <> 1 ORDER BY updated_at ASC, id ASC LIMIT $1)",
+                [excess]
+            );
             for (const v of victims) {
                 if (v.type === 'image') deleteImageFileByRef(v.content);
             }
@@ -352,60 +352,66 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats }: {
         },
 
         async saveClipboard(content: string, type: 'text' | 'image' | 'html' | 'files', sourceApp?: string | null, qrText?: string | null, islandImageContent?: string, htmlContent?: string | null): Promise<void> {
-            const db = await conn.ready();
-            const now = Math.floor(Date.now());
-            // 先查一次用于区分"新插入 / 计数递增"（统计与裁剪只应发生在新插入时）；
-            // 写入本身用 ON CONFLICT 单语句 upsert，即使并发事件在查询后插入也不会撞 UNIQUE 丢事件。
-            const existingRecord: ClipboardData[] = await db.select(
-                "SELECT id FROM clipboard WHERE content = $1",
-                [content]
-            );
-            const isNew = existingRecord.length === 0;
-            // 本应用粘贴流程的写入：命令层已显式计数，重复复制 bump 抑制为 +0，防双计
-            const bump = Date.now() >= useCountSuppressUntil ? 1 : 0;
+            // 性能埋点：写库全链路（路径 A sql 段，含统计/裁剪/清理等 await 副作用）
+            const end = perfSpan('sql:save', { type });
+            try {
+                const db = await conn.ready();
+                const now = Math.floor(Date.now());
+                // 先查一次用于区分"新插入 / 计数递增"（统计与裁剪只应发生在新插入时）；
+                // 写入本身用 ON CONFLICT 单语句 upsert，即使并发事件在查询后插入也不会撞 UNIQUE 丢事件。
+                const existingRecord: ClipboardData[] = await db.select(
+                    "SELECT id FROM clipboard WHERE content = $1",
+                    [content]
+                );
+                const isNew = existingRecord.length === 0;
+                // 本应用粘贴流程的写入：命令层已显式计数，重复复制 bump 抑制为 +0，防双计
+                const bump = Date.now() >= useCountSuppressUntil ? 1 : 0;
 
-            const result = await conn.executeWithRetry<{ lastInsertId?: number | bigint }>(
-                "INSERT INTO clipboard (content, category, type, created_at, updated_at, source_app, qr_text, html_content) VALUES ($1, $2, $3, $4, $5, $7, $8, $9) " +
-                "ON CONFLICT(content) DO UPDATE SET count = count + $6, updated_at = $5",
-                [content, 'T', type, now, now, bump, sourceApp ?? null, qrText ?? null, htmlContent ?? null]
-            );
-            console.log(`Clipboard ${type} saved (upsert):`, result);
-            // 灵动岛：复制行为反馈（文本/图片、重复复制同一内容同样提示；
-            // 本应用粘贴流程的写入由 island 模块抑制，不会误报"已复制"）。
-            // 图片传 islandImageContent（原图 data URL）而非 content（文件引用）：
-            // 与监听回调的首次派发同串，lastShownCopy 按内容去重不重复弹岛
-            bus.emit('island:copy', {
-                content: type === 'image' && islandImageContent ? islandImageContent : content, type, qrText,
-            });
-            if (!isNew) return;
-
-            // 统计埋点（fire-and-forget）：新插入文本/富文本剪贴 +1（字符量按纯文本兜底计）；
-            // 图片 base64 / 文件路径列表不计入"打字量"（files 按文本类计数但仅 +1 不计字符）
-            if (type === 'text' || type === 'html') {
-                void recordStats({ clip_text: 1, clip_chars: content.length });
-            } else if (type === 'files') {
-                void recordStats({ clip_text: 1 });
-            } else {
-                void recordStats({ clip_image: 1 });
-            }
-            // 新记录插入后按「剪贴板最大存储数量」裁剪最旧记录
-            await trimClipboard();
-
-            // 图片条目：按「图片缓存上限」联动清理磁盘（孤儿文件 + 不常用原图优先淘汰；
-            // fire-and-forget，清理失败不影响入库）。联动场景无撤回交互，清理后立即 finalize 真删
-            if (type === 'image') {
-                void cleanupImageStorage().then((r) => {
-                    if (!r.failed) return finalizeImageCleanup();
+                const result = await conn.executeWithRetry<{ lastInsertId?: number | bigint }>(
+                    "INSERT INTO clipboard (content, category, type, created_at, updated_at, source_app, qr_text, html_content) VALUES ($1, $2, $3, $4, $5, $7, $8, $9) " +
+                    "ON CONFLICT(content) DO UPDATE SET count = count + $6, updated_at = $5",
+                    [content, 'T', type, now, now, bump, sourceApp ?? null, qrText ?? null, htmlContent ?? null]
+                );
+                console.log(`Clipboard ${type} saved (upsert):`, result);
+                // 灵动岛：复制行为反馈（文本/图片、重复复制同一内容同样提示；
+                // 本应用粘贴流程的写入由 island 模块抑制，不会误报"已复制"）。
+                // 图片传 islandImageContent（原图 data URL）而非 content（文件引用）：
+                // 与监听回调的首次派发同串，lastShownCopy 按内容去重不重复弹岛
+                bus.emit('island:copy', {
+                    content: type === 'image' && islandImageContent ? islandImageContent : content, type, qrText,
                 });
-            }
+                if (!isNew) return;
 
-            // 智能剪贴板：新文本入库 → 广播复制事件（处理层 smartClip 解析进内存 store；
-            // 设计文档 §4.1 触发点）。仅文本参与解析管道。
-            if (type === 'text') {
-                const insertedId = Number(result.lastInsertId);
-                bus.emit('smart-clip:copy', {
-                    id: insertedId, content, ts: Date.now(),
-                });
+                // 统计埋点（fire-and-forget）：新插入文本/富文本剪贴 +1（字符量按纯文本兜底计）；
+                // 图片 base64 / 文件路径列表不计入"打字量"（files 按文本类计数但仅 +1 不计字符）
+                if (type === 'text' || type === 'html') {
+                    void recordStats({ clip_text: 1, clip_chars: content.length });
+                } else if (type === 'files') {
+                    void recordStats({ clip_text: 1 });
+                } else {
+                    void recordStats({ clip_image: 1 });
+                }
+                // 新记录插入后按「剪贴板最大存储数量」裁剪最旧记录
+                await trimClipboard();
+
+                // 图片条目：按「图片缓存上限」联动清理磁盘（孤儿文件 + 不常用原图优先淘汰；
+                // fire-and-forget，清理失败不影响入库）。联动场景无撤回交互，清理后立即 finalize 真删
+                if (type === 'image') {
+                    void cleanupImageStorage().then((r) => {
+                        if (!r.failed) return finalizeImageCleanup();
+                    });
+                }
+
+                // 智能剪贴板：新文本入库 → 广播复制事件（处理层 smartClip 解析进内存 store；
+                // 设计文档 §4.1 触发点）。仅文本参与解析管道。
+                if (type === 'text') {
+                    const insertedId = Number(result.lastInsertId);
+                    bus.emit('smart-clip:copy', {
+                        id: insertedId, content, ts: Date.now(),
+                    });
+                }
+            } finally {
+                end();
             }
         },
 
@@ -433,6 +439,8 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats }: {
 
         async fetchClipboardData(filter: any, page?: PageQuery): Promise<ClipboardData[]> {
             const db = await conn.ready();
+            // 性能埋点：列表查询全链路（路径 B，含末尾 resolveImageRows 图片解析）
+            const end = perfSpan('sql:list', { page: page ? `${page.offset}+${page.limit}` : 'full' });
 
             const favorite: number = filter.value.favorite;
             const content: string = filter.value.searchContent;
@@ -520,7 +528,7 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats }: {
             let limit = favorite === 1 ? 100 : 500;
             if (page) {
                 limit = favorite === 1 ? Math.min(page.limit, 100 - page.offset) : page.limit;
-                if (limit <= 0) return [];
+                if (limit <= 0) { end({ rows: 0 }); return []; }
             } else {
                 const maxRaw = await getKeyValue('max_save_count');
                 const parsed = parseInt(maxRaw ?? '', 10);
@@ -539,7 +547,9 @@ export function createClipboardRepository({ conn, getKeyValue, recordStats }: {
             }
             // 图片条目 content 为 imgfile: 文件引用：读取边界统一换回原图 data URL，
             // 列表/tooltip/查看器/粘贴等下游消费与旧 base64 时代完全一致
-            return await resolveImageRows(rows);
+            const resolved = await resolveImageRows(rows);
+            end({ rows: resolved.length });
+            return resolved;
         },
 
         async fetchClipboardSingleData(id: number): Promise<ClipboardData | undefined> {

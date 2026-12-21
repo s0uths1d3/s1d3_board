@@ -231,7 +231,7 @@ describe('clipboardRepository', () => {
         expect(executes[0]?.params).toEqual(['https://example.com', 3]);
     });
 
-    it('trimClipboard：超限裁剪排除收藏项，图片条目联动删原图文件，500/批', async () => {
+    it('trimClipboard：超限裁剪排除收藏项，图片条目联动删原图文件，单语句删除', async () => {
         const victims = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, type: i === 0 ? 'image' : 'text', content: i === 0 ? 'imgfile:v.png' : 'text' }));
         const { db, selects, executes } = stubDb((sql) => {
             if (sql.includes('SELECT COUNT(*)')) return [{ cnt: 1600 }];
@@ -244,9 +244,11 @@ describe('clipboardRepository', () => {
 
         await repo.saveClipboard('trigger', 'text'); // 新插入触发裁剪
 
+        // 单语句删除（原 500/批分批 IN 删除在数万行 excess 时是数百次串行 IPC 往返，已废弃）
         const deleteCalls = executes.filter((c: RecordedCall) => c.sql.startsWith('DELETE FROM clipboard'));
-        expect(deleteCalls).toHaveLength(2); // 600 = 500 + 100 两批
-        expect(deleteCalls[0]?.sql).toContain('IN ($1');
+        expect(deleteCalls).toHaveLength(1);
+        expect(deleteCalls[0]?.sql).toContain('DELETE FROM clipboard WHERE id IN (SELECT id FROM clipboard');
+        expect(deleteCalls[0]?.params).toEqual([600]); // excess = 1600 - 1000
         // 图片条目联动删除（fire-and-forget invoke，saveClipboard 返回前已发出）
         expect(vi.mocked(invoke)).toHaveBeenCalledWith('delete_clipboard_image_file', { file: 'v.png' });
         // 裁剪候选排除收藏项
