@@ -220,6 +220,17 @@ async function testAiConnection(): Promise<void> {
     showHint(t('setting.general.api_key_missing'), 'error');
     return;
   }
+  // 空 URL / 模型直接拦截并报错，不打无效请求：空 base_url 会在 Rust 侧静默回退到
+  // OpenAI 官方地址（normalize_base_url 默认值），国内直连会挂 15s 超时——表现为
+  // 「什么都没填，点测试却卡在测试中」。必须先显式校验，让用户感知到缺配置。
+  if (!aiBaseUrl.value.trim()) {
+    showHint(t('setting.general.ai_base_url_missing'), 'error');
+    return;
+  }
+  if (!aiModel.value.trim()) {
+    showHint(t('setting.general.ai_model_missing'), 'error');
+    return;
+  }
   // custom 模式下模板非法或为空时直接拦截，不打无效请求
   const customText = aiCustomConfig.value.trim();
   if (aiProvider.value === 'custom') {
