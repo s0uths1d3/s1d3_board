@@ -1,5 +1,6 @@
 import type { AppModule } from '../core/registry';
 import { startClipboardListener, stopClipboardListener } from '../clipboard/clipboardListener';
+import { installPerfBench } from '../core/perfBench';
 import clipboardService from '~/src/db/dbService';
 
 /**
@@ -11,6 +12,8 @@ export const clipboardModule: AppModule = {
     id: 'clipboard',
     dependencies: ['smart-clip'],
     async start() {
+        // 性能压测入口（dev-only，no-op 于生产）：window.__perfBench(1|10|100)
+        installPerfBench();
         try {
             await startClipboardListener();
             console.log('✅ 数据库初始化完成，剪贴板监听已启动');
