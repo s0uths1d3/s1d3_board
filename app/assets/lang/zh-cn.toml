@@ -182,6 +182,8 @@ search_help_off = "关闭高级搜索后，整串按字面匹配，以上语法�
 ctx_ai_analyze = "AI 分析本条"
 ctx_to_todo = "转为待办"
 ctx_to_note = "存为便签"
+# AI 分析同源关联（Excel 复制同时产生位图+文本/文件多条目，按同源文本分析而非两条独立数据）
+ai_pair_no_text = "未找到同源的文本内容（同一来源应用、时间相近），图片/文件条目暂无法分析"
 dispatched_todo = "已创建 1 条待办"
 dispatched_todos = "已创建 {n} 条待办"
 dispatched_note = "已存为便签"

@@ -913,12 +913,15 @@ function openContextMenu(item: ClipboardData, index: number, e: MouseEvent) {
     { label: t('clip.add_to_pinned'), action: () => addToPinned(item) },
     {
       label: item.is_favorite === 1 ? t('clip.ctx_unfavorite') : t('clip.ctx_favorite'),
-      action: () => favorite(item.id, item.is_favorite === 1 ? 0 : 1),
+      // favorite(id, value) 内部按传入值取反（toggle 语义）：传当前状态即可。
+      // 此前传预取反的目标值被二次取反——「收藏」实为取消、「取消收藏」实为收藏，行为完全反向
+      action: () => favorite(item.id, item.is_favorite),
     },
+    // AI 分析：文本/富文本直接分析本条；图片/文件条目经 resolveAnalysisText 关联同源
+    // 文本（Excel 复制同时产生位图 + 文本/文件多条目，不再当两条独立数据分析）
+    { label: t('clip.ctx_ai_analyze'), action: () => analyzeClipItem(item) },
     // 跨模块分发（仅文本类条目）：内容作为收件箱流向待办/便签（共享 dispatchClip 管道）
     ...((item.type ?? 'text') === 'text' || item.type === 'html' ? [
-      // 直接分析本条（不读系统剪贴板）：解决「剪贴板里是图片、想分析的文本在历史里」的场景
-      { label: t('clip.ctx_ai_analyze'), action: () => analyzeClipItem(item) },
       { label: t('clip.ctx_to_todo'), action: () => dispatchToTodo(item) },
       { label: t('clip.ctx_to_note'), action: () => dispatchToNote(item) },
     ] : []),
@@ -938,11 +941,68 @@ function openContextMenu(item: ClipboardData, index: number, e: MouseEvent) {
   }
 }
 
-/** 右键「AI 分析」：直接以该条目内容开环（本地切分 + 按设置开关做 AI 分析），
- *  不依赖系统剪贴板——剪贴板被图片占用时也能分析历史文本条目 */
-function analyzeClipItem(item: ClipboardData) {
+/** 右键「AI 分析」：文本/富文本条目直接以内容开环（本地切分 + 按设置开关做 AI 分析）；
+ *  图片/文件条目先做同源关联解析（见 resolveAnalysisText），拿到配对文本再开环 */
+async function analyzeClipItem(item: ClipboardData) {
   ctxMenuVisible.value = false;
-  void analyzeClipboardItemContent(item.content);
+  const text = await resolveAnalysisText(item);
+  if (!text) {
+    showPinnedHint(t('clip.ai_pair_no_text'), 'info');
+    return;
+  }
+  void analyzeClipboardItemContent(text);
+}
+
+/** AI 分析的同源配对窗口：同一来源应用、创建时间相差不超过该窗口的条目视为同一条数据的两种格式 */
+const AI_PAIR_WINDOW_MS = 15_000;
+
+/**
+ * AI 分析文本解析（Excel/图片格式兼容）：
+ * Excel 复制（区域/表格）会同时向剪贴板写入位图与 HTML 文本（Explorer 复制表格文件时
+ * 还会带上位图预览），入库后成为 image + text/html（或 files + image）多条独立条目。
+ * AI 分析不再把两种格式当两条独立数据分析：
+ * - text/html：直接分析本条（原行为不变）；
+ * - image：关联同源文本条目（同来源应用 + 时间窗内，取时间最接近的一条）用其文本分析；
+ * - files：仅表格类文件（xlsx/xls/csv）参与关联，其余文件类型不进入分析（返回 null）。
+ * 优先在已加载列表内配对（零查询），查不到再按来源应用兜底查库。
+ */
+async function resolveAnalysisText(item: ClipboardData): Promise<string | null> {
+  const type = item.type ?? 'text';
+  if (type === 'text' || type === 'html') return item.content;
+  if (type === 'files') {
+    try {
+      const paths = JSON.parse(item.content) as unknown;
+      const names = Array.isArray(paths) ? paths.map(String) : [];
+      if (!names.some(p => /\.(xlsx|xls|csv)$/i.test(p))) return null;
+    } catch { return null; }
+  }
+  const srcApp = item.source_app || '';
+  const ts = parseInt(item.created_at) || 0;
+  const newerFirst = (a: ClipboardData, b: ClipboardData) =>
+    Math.abs((parseInt(a.created_at) || 0) - ts) - Math.abs((parseInt(b.created_at) || 0) - ts);
+  // 1) 已加载列表内配对（零查询）
+  const inList = data.value
+    .filter((it: ClipboardData) => (it.type === 'text' || it.type === 'html')
+      && (!srcApp || it.source_app === srcApp)
+      && Math.abs((parseInt(it.created_at) || 0) - ts) <= AI_PAIR_WINDOW_MS)
+    .sort(newerFirst)[0];
+  if (inList?.content) return inList.content;
+  // 2) 兜底查库：同来源应用的最近文本条目（时间窗内）
+  if (!isTauri() || !srcApp) return null;
+  try {
+    const rows = await clipboardService.fetchClipboardData(
+      // 'text' 类型限定同时覆盖 text 与 html（仓储层 type IN ('text','html')）
+      { value: { searchContent: '', sourceApp: srcApp, types: ['text'] } },
+      { offset: 0, limit: 20 },
+    );
+    const hit = rows
+      .filter(it => Math.abs((parseInt(it.created_at) || 0) - ts) <= AI_PAIR_WINDOW_MS)
+      .sort(newerFirst)[0];
+    return hit?.content ?? null;
+  } catch (e) {
+    console.error('AI 同源文本配对查询失败:', e);
+    return null;
+  }
 }
 
 /** 右键判定进行中的目标项：异步判定回填菜单前校验菜单未被关闭/切换到其他项 */
@@ -1628,10 +1688,11 @@ async function openImageViewer(item: ClipboardData) {
                     </div>
                   </div>
                   <button class="btn-soft btn-circle p-1" :class="item.is_favorite === 1 ? 'bg-gold/25 text-gold' : 'hover:text-gold'" @click="favorite(item.id,item.is_favorite)">
-                    <svg v-if="item.is_favorite===0" class="ico ico-pin size-[1.2em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <!-- :key 强制状态切换时重建节点 → icon-pop 弹性动画两态都重放（收藏/取消收藏均有弹出反馈） -->
+                    <svg v-if="item.is_favorite===0" key="fav-off" class="icon-pop size-[1.2em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                     </svg>
-                    <svg v-else class="icon-pop size-[1.2em]" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <svg v-else key="fav-on" class="icon-pop size-[1.2em]" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
                     </svg>
                   </button>

@@ -180,6 +180,8 @@ search_help_off = "With advanced search off, the whole string matches literally 
 ctx_ai_analyze = "AI analyze this item"
 ctx_to_todo = "To Todo"
 ctx_to_note = "Save as Note"
+# AI paired-source lookup (copying from Excel yields bitmap + text/file entries; analyze via paired text)
+ai_pair_no_text = "No paired text content found (same source app, close in time); image/file entries cannot be analyzed yet"
 dispatched_todo = "Created 1 todo"
 dispatched_todos = "Created {n} todos"
 dispatched_note = "Saved as note"
