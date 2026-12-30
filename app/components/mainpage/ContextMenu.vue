@@ -4,7 +4,15 @@ import { ref, watch, onBeforeUnmount } from 'vue';
 interface MenuItem {
   label: string;
   danger?: boolean;
-  action: () => void;
+  /** 项首色点：与文字垂直居中对齐（items-center + shrink-0，修复色点与文字错位） */
+  swatch?: string;
+  action?: () => void;
+  /** 颜色选择行：渲染一排色点（点击即拾色，应用后关闭菜单）；该项不触发 action */
+  colorRow?: {
+    colors: string[];
+    active?: string;
+    pick: (color: string) => void;
+  };
 }
 
 const props = defineProps<{
@@ -75,16 +83,48 @@ onBeforeUnmount(() => {
       :style="menuStyle"
       @contextmenu.prevent
     >
+      <!-- 普通项：色点（可选）+ 文字同行垂直居中 -->
       <button
-        v-for="(item, i) in items"
+        v-for="(item, i) in items.filter(it => !it.colorRow)"
         :key="i"
         type="button"
         class="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition-colors duration-200 ease-soft"
         :class="item.danger ? 'text-danger hover:bg-danger/10' : 'text-ink hover:bg-secondary'"
-        @click.stop="item.action(); close()"
+        @click.stop="item.action?.(); close()"
       >
+        <span
+          v-if="item.swatch"
+          class="h-3 w-3 shrink-0 rounded-full border border-white/60 shadow-xs"
+          :style="{ backgroundColor: item.swatch }"
+        ></span>
         {{ item.label }}
       </button>
+      <!-- 颜色选择行：标签 + 一排色点（点选即应用；色点与文字同一基线居中） -->
+      <div
+        v-for="(item, i) in items.filter(it => !!it.colorRow)"
+        :key="'row-' + i"
+        class="flex w-full items-center gap-2 rounded-xl px-3 py-2"
+      >
+        <span class="shrink-0 text-sm text-ink">{{ item.label }}</span>
+        <div class="flex flex-1 flex-wrap items-center justify-end gap-1.5">
+          <button
+            v-for="c in item.colorRow!.colors"
+            :key="c"
+            type="button"
+            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/60 shadow-xs transition-transform hover:scale-110"
+            :class="item.colorRow!.active?.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-gold ring-offset-1 ring-offset-transparent' : ''"
+            :style="{ backgroundColor: c }"
+            @click.stop="item.colorRow!.pick(c); close()"
+          >
+            <svg
+              v-if="item.colorRow!.active?.toLowerCase() === c.toLowerCase()"
+              class="h-2.5 w-2.5 text-white drop-shadow" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5" d="M5 13l4 4L19 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
     </div>
   </teleport>
 </template>
