@@ -189,13 +189,13 @@ function pointSv(e: PointerEvent) {
           @pointerup="onUp"
           @pointercancel="onUp"
       >
-        <!-- 内盘：当前色相的饱和度（右）× 亮度（上）渐变 -->
+        <!-- 内盘：当前色相的饱和度（右）× 亮度（上）渐变。
+             4 个指针事件全部 .stop：内盘按下不得冒泡到外环（此前冒泡会让外环 onDown 覆盖
+             dragging 并按外环角度改写色相——拖内盘选点时外环色相指针乱跳的根因） -->
         <div
             ref="svRef"
             class="absolute left-1/2 top-1/2 h-[88px] w-[88px] -translate-x-1/2 -translate-y-1/2 cursor-crosshair overflow-hidden rounded-full border border-white/60 shadow-xs"
             style="touch-action: none"
-            <!-- .stop：内盘按下不得冒泡到外环（此前冒泡会让外环 onDown 覆盖 dragging
-                 并按外环角度改写色相——拖内盘选点时外环色相指针乱跳的根因） -->
             @pointerdown.stop="onDown($event, pointSv)"
             @pointermove.stop="onMove"
             @pointerup.stop="onUp"
