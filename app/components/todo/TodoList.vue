@@ -197,7 +197,7 @@
                       v-tip="t('common.reset')"
                       class="btn-soft flex h-9 w-9 items-center justify-center p-0"
                   >
-                    <svg class="ico ico-rot h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg class="ico ico-rot-rev h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                       <path d="M3 3v5h5" />
                     </svg>
@@ -236,7 +236,7 @@
 
                     <div class="flex items-center gap-2">
                       <label class="whitespace-nowrap text-sm text-ink-faint">{{ t('todo.template') }}</label>
-                      <UiDropdown align="center" :close-on-select="false" :aria-label="t('todo.template')" panel-class="glass-card menu w-max min-w-44 rounded-2xl p-2">
+                      <UiDropdown align="center" :close-on-select="false" :aria-label="t('todo.template')" panel-class="glass-card menu w-max min-w-44 rounded-2xl p-1.5">
                         <template #trigger>
                           <label class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-accent bg-surface-field px-3 text-sm text-ink transition-colors hover:border-gold">
                             {{ t('todo.template_apply') }}

@@ -1,5 +1,6 @@
 <template>
   <div
+      ref="cardRef"
       class="glass-card todo-item group rounded-2xl p-4 shadow-soft transition-all duration-300 ease-soft hover:-translate-y-1 hover:shadow-float"
       :class="[
         selected ? '!border-gold ring-2 ring-gold/60 bg-gold/10 shadow-[0_0_22px_-2px_rgb(var(--c-gold)/0.6)]' : '',
@@ -78,7 +79,7 @@
                   border: `1px solid ${pLevel.color}59`,
                 }"
                 v-tip="priorityTip"
-                @click="clickPriority($event)"
+                @click.stop="clickPriority($event)"
             >
               <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: pLevel.color }" />
               {{ priorityName(pLevel) }}
@@ -90,7 +91,7 @@
                 class="rounded-full border border-accent px-2 py-0.5 text-xs text-ink-soft"
                 :class="badgeClickable ? 'cursor-pointer transition-opacity hover:opacity-75' : ''"
                 v-tip="badgeClickable ? t('todo.click_to_edit') : ''"
-                @click="clickCategory($event)"
+                @click.stop="clickCategory($event)"
             >
               {{ categoryName(todo.category ?? '') }}
             </span>
@@ -133,7 +134,7 @@
                   class="whitespace-nowrap rounded-full bg-gold/15 px-2 py-0.5 text-xs text-gold"
                   :class="badgeClickable ? 'cursor-pointer transition-opacity hover:opacity-75' : ''"
                   v-tip="badgeClickable ? t('todo.click_to_edit') : ''"
-                  @click="clickTags"
+                  @click.stop="clickTags"
               ># {{ tag }}</span>
             </template>
 
@@ -191,7 +192,8 @@
               <!-- 截止时间：始终显示在创建时间右侧（已逾期红色警示）；
                    未设截止时以灰字占位提示，悬停文案与已设状态区分 -->
               <span
-                  class="flex items-center gap-1"
+                  :key="todo.dueDate"
+                  class="due-pop flex items-center gap-1"
                   :class="{ 'text-danger': isOverdue && !visualCompleted }"
                   v-tip="t(isOverdue && !visualCompleted ? 'todo.overdue' : 'todo.due_time')"
               >
@@ -237,8 +239,13 @@
 
             <!-- 操作按钮区：relative z-10 提升 dropdown 下拉菜单的 stacking context，
                  避免被相邻的 glass-card（同样 backdrop-filter）覆盖造成"外层元素显示错误"。
-                 默认隐藏（opacity-0），hover 卡片时显示。 -->
-            <div class="relative z-10 ml-auto flex items-center gap-1 opacity-0 transition-opacity duration-300 ease-soft group-hover:opacity-100">
+                 默认隐藏（opacity-0），hover 卡片时显示。
+                 选中态：卡片为金色描边 + 淡金底，btn-soft 透明底按钮会与背景融为一体；
+                 给内部所有按钮/触发器垫上实底 surface-field，保证与选中背景的对比度 -->
+            <div
+                class="relative z-10 ml-auto flex items-center gap-1 opacity-0 transition-opacity duration-300 ease-soft group-hover:opacity-100"
+                :class="selected ? '[&_button]:border-ink-faint/40 [&_button]:bg-surface-field/90 [&_label]:border-ink-faint/40 [&_label]:bg-surface-field/90' : ''"
+            >
               <!-- 回收站模式：恢复 / 彻底删除（彻底删除走父级确认框） -->
               <template v-if="trash">
                 <button
@@ -275,7 +282,7 @@
               <!-- 优先级选择：三层递减线表示高/中/低优先级（open 受控 + 锚点覆盖：
                    徽章点击锚定徽章、按钮点击清锚回退按钮自身，面板均出现在点击处附近；
                    底部「管理等级」进入共用管理器，增改删即时持久化） -->
-              <UiDropdown v-model:open="priorityOpen" :anchor-el="priorityAnchor" align="center" :aria-label="t('todo.priority')" :panel-class="managingPriority ? 'glass-card w-64 rounded-2xl p-2 shadow-float' : 'glass-card menu w-max min-w-44 rounded-2xl p-2'">
+              <UiDropdown v-model:open="priorityOpen" :anchor-el="priorityAnchor" align="center" :aria-label="t('todo.priority')" :panel-class="managingPriority ? 'glass-card w-64 rounded-2xl p-1.5 shadow-float' : 'glass-card menu w-max min-w-44 rounded-2xl p-1.5'">
                 <template #trigger>
                   <label class="btn-soft flex h-8 w-8 cursor-pointer items-center justify-center p-2" v-tip="t('todo.priority')" @click="priorityAnchor = null">
                     <svg class="ico ico-list h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -289,7 +296,8 @@
                     <TodoPriorityManager @commit="onPriorityManageDone(close)" />
                   </div>
                   <template v-else>
-                    <ul class="menu max-h-60 w-full overflow-y-auto p-2">
+                    <!-- 菜单项间距由 .menu 统一规格承担（py-2 px-3），面板 p-1.5，不再叠 ul 自身 padding -->
+                    <ul class="menu max-h-60 w-full overflow-y-auto">
                       <li v-for="p in priorityLevels" :key="p.level">
                         <a
                             @click="choosePriorityLevel(p.level, close)"
@@ -318,7 +326,7 @@
               </UiDropdown>
 
               <!-- 分类选择：标签图标（open 受控 + 锚点覆盖：徽章/按钮各自锚定点击处） -->
-              <UiDropdown v-model:open="categoryOpen" :anchor-el="categoryAnchor" align="center" :close-on-select="false" aria-label="分类" panel-class="glass-card menu w-max min-w-48 max-w-80 rounded-2xl p-2">
+              <UiDropdown v-model:open="categoryOpen" :anchor-el="categoryAnchor" align="center" :close-on-select="false" aria-label="分类" panel-class="glass-card menu w-max min-w-48 max-w-80 rounded-2xl p-1.5">
                 <template #trigger>
                   <label class="btn-soft flex h-8 w-8 cursor-pointer items-center justify-center p-2" v-tip="t('todo.category')" @click="categoryAnchor = null">
                     <svg class="ico ico-tag h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -327,7 +335,7 @@
                   </label>
                 </template>
                 <template #default="{ close }">
-                  <ul class="menu p-2">
+                  <ul class="menu">
                     <li v-for="category in categories" :key="category">
                       <div class="flex w-full items-center rounded-lg hover:bg-secondary">
                         <a
@@ -669,6 +677,18 @@ function openLink(url: string) {
 // ===== 拖拽层级调整：手柄拖起 → 落到目标卡片上 → 父级统一处理（变为子任务） =====
 /** 拖拽悬停状态：child = 可落为本卡子任务，'' = 无 */
 const dropPos = ref<'' | 'child'>('')
+/** 卡片根节点引用：拖动手柄时以整卡作为拖动图像（默认拖动图像 = 手柄自身的
+ *  六个小圆点 span，拖动过程中看不到卡片本体内容，对齐便签幽灵卡的可读性表现） */
+const cardRef = ref<HTMLElement | null>(null)
+
+/** 以元素为拖动图像：偏移取光标相对元素的位置（拖起瞬间内容不跳位） */
+function setCardDragImage(e: DragEvent, el: HTMLElement) {
+  if (!e.dataTransfer) return
+  try {
+    const rect = el.getBoundingClientRect()
+    e.dataTransfer.setDragImage(el, Math.max(8, Math.round(e.clientX - rect.left)), Math.max(8, Math.round(e.clientY - rect.top)))
+  } catch { /* setDragImage 不可用时保持浏览器默认 */ }
+}
 
 /** 悬停即可落为子任务（金色高亮提示），松手交给父级处理层级 */
 function onCardDragOver(e: DragEvent) {
@@ -694,6 +714,7 @@ function onChildDragStart(id: string, e: DragEvent) {
   beginElementDrag()
   e.dataTransfer?.setData('text/plain', props.children?.find(c => c.id === id)?.title ?? '')
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+  if (e.currentTarget instanceof HTMLElement) setCardDragImage(e, e.currentTarget)
   emit('drag-start', id)
 }
 function onChildDragEnd() {
@@ -707,6 +728,7 @@ function onHandleDragStart(e: DragEvent) {
   beginElementDrag()
   e.dataTransfer?.setData('text/plain', props.todo.title)
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+  if (cardRef.value) setCardDragImage(e, cardRef.value)
   emit('drag-start', props.todo.id)
 }
 
