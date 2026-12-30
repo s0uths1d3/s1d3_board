@@ -568,6 +568,38 @@ body.note-drag-selecting * {
   animation: icon-pop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
+/* ===== 截止时间膨胀动画：设置/变更/清除截止时间时元素弹性放大一下（弹性过冲，
+   挂载时机由调用方控制——DueTimeSelect 触发器 watch 值变更挂类、待办卡片按 :key 重建重放） ===== */
+@keyframes due-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.due-pop {
+  animation: due-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ===== 拖拽出界晃动（wobble）：元素拖到外层/贴边区域时跟随光标的幽灵体左右轻晃，
+   表达「悬在边界外」的不稳定感；拖回安全区移除类即静止 ===== */
+@keyframes drag-wobble {
+  0%, 100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+.drag-wobble {
+  animation: drag-wobble 0.5s ease-in-out infinite;
+}
+
+
 /* ===== 静态徽章图标（收藏/文件/二维码）：随所在剪贴板行 hover 柔和放大 + 提亮 =====
    置于 @layer 之外：无层级样式优先于 utilities 层，hover 的 opacity:1 才能覆盖
    qr 徽章常态的 opacity-60；不响应点击，仅作为行悬停的次级视觉反馈 */
