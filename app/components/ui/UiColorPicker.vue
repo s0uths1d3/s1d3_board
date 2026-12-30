@@ -194,10 +194,12 @@ function pointSv(e: PointerEvent) {
             ref="svRef"
             class="absolute left-1/2 top-1/2 h-[88px] w-[88px] -translate-x-1/2 -translate-y-1/2 cursor-crosshair overflow-hidden rounded-full border border-white/60 shadow-xs"
             style="touch-action: none"
-            @pointerdown="onDown($event, pointSv)"
-            @pointermove="onMove"
-            @pointerup="onUp"
-            @pointercancel="onUp"
+            <!-- .stop：内盘按下不得冒泡到外环（此前冒泡会让外环 onDown 覆盖 dragging
+                 并按外环角度改写色相——拖内盘选点时外环色相指针乱跳的根因） -->
+            @pointerdown.stop="onDown($event, pointSv)"
+            @pointermove.stop="onMove"
+            @pointerup.stop="onUp"
+            @pointercancel.stop="onUp"
         >
           <div class="absolute inset-0" :style="svStyle"></div>
           <!-- SV 指针：内盘当前色点 -->
