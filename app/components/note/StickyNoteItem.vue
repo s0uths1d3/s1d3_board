@@ -1,7 +1,7 @@
 <template>
   <div
       ref="cardEl"
-      class="sticky-note-card glass-card group relative flex min-h-[200px] flex-col rounded-2xl border p-4 shadow-soft transition-all duration-300 ease-soft hover:-translate-y-1 hover:shadow-float"
+      class="sticky-note-card glass-card group relative mb-4 flex min-h-[200px] flex-col break-inside-avoid rounded-2xl border p-4 shadow-soft transition-all duration-300 ease-soft hover:-translate-y-1 hover:shadow-float"
       :class="[
         selected ? '!border-gold ring-2 ring-gold/60 shadow-[0_0_22px_-2px_rgb(var(--c-gold)/0.6)]' : '',
         saved ? 'note-saved' : '',
@@ -15,6 +15,7 @@
       :style="noteStyle"
       :data-note-id="note.id"
       @click="onCardClick"
+      @contextmenu.prevent="emit('context-menu', props.note, $event)"
       @pointerdown="onCardPointerDown"
   >
     <!-- 批量模式：左上角勾选圆圈（对齐剪贴板/待办批量交互） -->
@@ -37,15 +38,15 @@
             type="button"
             v-tip="t('note.restore')"
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink active:scale-90"
-            @click="$emit('request-restore', note.id)"
+            @click.stop="$emit('request-restore', note.id)"
         >
-          <svg class="ico ico-rot h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
+          <svg class="ico ico-rot-rev h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
         </button>
         <button
             type="button"
             v-tip="t('note.purge')"
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
-            @click="$emit('request-purge', note.id)"
+            @click.stop="$emit('request-purge', note.id)"
         >
           <svg class="ico ico-x h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
@@ -57,7 +58,7 @@
             v-tip="note.pinned === 1 ? t('note.unpin') : t('note.pin')"
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 transition-colors"
             :class="note.pinned === 1 ? 'text-gold' : 'text-ink-soft hover:bg-white/40 hover:text-ink'"
-            @click="$emit('toggle-pin', note.id)"
+            @click.stop="$emit('toggle-pin', note.id)"
         >
           <svg class="ico ico-pin h-3.5 w-3.5" :fill="note.pinned === 1 ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>
         </button>
@@ -66,7 +67,7 @@
             type="button"
             v-tip="t('note.pin_desktop')"
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-ink-soft transition-all duration-200 ease-soft hover:bg-white/40 hover:text-ink active:scale-90"
-            @click="$emit('pin-desktop', note.id)"
+            @click.stop="$emit('pin-desktop', note.id)"
         >
           <svg class="ico ico-list h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
         </button>
@@ -145,7 +146,7 @@
         </UiDropdown>
         <button
             type="button"
-            @click="$emit('request-delete', $event)"
+            @click.stop="$emit('request-delete', $event)"
             v-tip="t('common.delete')"
             class="btn-soft flex h-6 w-6 items-center justify-center p-1 text-danger transition-all duration-200 ease-soft hover:bg-danger/10 active:scale-90"
         >
@@ -220,13 +221,31 @@
       />
     </div>
 
-    <!-- 标签徽章（只读态）：金色弱化 chips -->
-    <div v-if="!editing && tags.length" class="mt-1.5 flex flex-wrap gap-1">
-      <span
-          v-for="tag in tags"
-          :key="tag"
-          class="rounded-full bg-gold/15 px-1.5 py-px text-[10px] text-gold"
-      >#{{ tag }}</span>
+    <!-- 标签徽章（只读态）：金色弱化 chips。点击 = 行内编辑（与待办标签 chips 同款交互），
+         空格/逗号分隔多标签，失焦/回车提交、Esc 取消；data-no-drag 避免点击标签触发拖出钉桌 -->
+    <div v-if="!editing && tags.length" class="mt-1.5 flex flex-wrap gap-1" data-no-drag>
+      <template v-if="tagsEditing">
+        <input
+            ref="tagsEditorRef"
+            v-model="tagsDraft"
+            type="text"
+            class="min-w-0 flex-1 rounded-full border border-gold/50 bg-white/30 px-2 py-px text-[10px] text-ink placeholder:text-ink-faint outline-hidden focus:bg-white/40"
+            :placeholder="t('note.tags_hint')"
+            @blur="commitTagsDraft"
+            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+            @keydown.esc.prevent="tagsEditing = false"
+        />
+      </template>
+      <template v-else>
+        <span
+            v-for="tag in tags"
+            :key="tag"
+            class="rounded-full bg-gold/15 px-1.5 py-px text-[10px] text-gold transition-colors"
+            :class="trash || batchMode ? '' : 'cursor-pointer hover:bg-gold/25'"
+            :title="trash || batchMode ? '' : t('todo.click_to_edit')"
+            @click.stop="startTagsEdit"
+        >#{{ tag }}</span>
+      </template>
     </div>
 
     <!-- 底部行：日期 + 提醒 + 字数（左）| 保存快捷键提示（右） -->
@@ -256,7 +275,11 @@
     >
       <div
           class="flex items-center gap-1.5 rounded-xl border p-2.5 shadow-float transition-all duration-150"
-          :class="dragOutside || dragNearEdge ? 'scale-105 !border-gold ring-2 ring-gold/60' : 'scale-100'"
+          :class="[
+            dragOutside || dragNearEdge ? 'scale-105 !border-gold ring-2 ring-gold/60' : 'scale-100',
+            // 拖到窗口外层区域：跟随光标的幽灵卡持续轻晃（wobble），表达悬在边界外的不稳定感
+            dragOutside ? 'drag-wobble' : '',
+          ]"
           :style="ghostNoteStyle"
       >
         <svg
@@ -332,6 +355,8 @@ const emit = defineEmits<{
   (e: 'drag-drop', payload: { id: string; x: number; y: number }): void
   /** 拖动被打断（ESC/失焦/系统打断/卸载）：父级还原预览 */
   (e: 'drag-cancel', id: string): void
+  /** 右键菜单（颗粒度对齐 Clip 右键菜单）：父级按视图（列表/回收站）组装菜单项 */
+  (e: 'context-menu', note: Note, event: MouseEvent): void
 }>()
 
 const editContent = ref('')
@@ -350,6 +375,28 @@ const autoResize = () => {
   if (!el) return
   el.style.height = 'auto'
   el.style.height = `${el.scrollHeight}px`
+}
+
+// ===== 只读态标签 chips 行内编辑：点击标签进入编辑（与待办标签 chips 同款交互） =====
+const tagsEditing = ref(false)
+const tagsDraft = ref('')
+const tagsEditorRef = ref<HTMLInputElement | null>(null)
+
+function startTagsEdit() {
+  if (props.trash || props.batchMode) return
+  tagsDraft.value = (props.note.tags ?? []).join(' ')
+  tagsEditing.value = true
+  nextTick(() => tagsEditorRef.value?.focus())
+}
+
+/** 提交行内标签草稿：清洗去重后与原值不同才 emit（走 update-tags 既有落库链路）；Esc 置 false 后 blur 不重复提交 */
+function commitTagsDraft() {
+  if (!tagsEditing.value) return
+  tagsEditing.value = false
+  const next = parseTagsText(tagsDraft.value)
+  const prev = props.note.tags ?? []
+  if (next.length === prev.length && next.every((tg, i) => tg === prev[i])) return
+  emit('update-tags', props.note.id, next)
 }
 
 // 进入编辑态时初始化内容/标签草稿、按内容高度自适应并聚焦光标
@@ -834,7 +881,10 @@ function onCardPointerDown(e: PointerEvent) {
     dragMoveHandler = null
     dragUpHandler = null
     if (wasPinZone) {
-      // 松手钉桌：金色脉冲反馈 + 复用既有 pin-desktop 链路（桌签已在跟随位置定格）
+      // 松手钉桌：金色脉冲反馈 + 复用既有 pin-desktop 链路（桌签已在跟随位置定格）。
+      // 先取消父级让位预览：拖出钉桌不应改变便签在列表中的原位置
+      // （此前拖动途中光标扫过其它卡片产生的预览顺序在钉桌后滞留，原位置被改变）
+      emit('drag-cancel', props.note.id)
       dragActive.value = false
       ghostHidden.value = false
       saved.value = true

@@ -147,9 +147,14 @@ export function useInfiniteList<T>(options: {
         items.value = [item, ...list()];
     }
 
-    /** 按条件移除一条（如删除便签，避免整表刷新） */
+    /** 按条件移除一条（如删除便签，避免整表刷新）。
+     *  同时作废刷新签名：删除后立即到来的轮询刷新如果是在 DB 写库提交前发起的
+     *  （飞行中读到的还是旧数据），其签名与作废后的空值必然不等 → 强制整表替换，
+     *  已删条目不会随旧快照"复活"回列表（此前复活后要等下一轮轮询才消失，
+     *  用户感知为「点击删除无效」） */
     function remove(predicate: (item: T) => boolean) {
         items.value = list().filter((it) => !predicate(it));
+        lastRefreshSig = '';
     }
 
     onBeforeUnmount(() => {

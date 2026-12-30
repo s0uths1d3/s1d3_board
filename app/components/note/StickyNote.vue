@@ -93,20 +93,22 @@
         <button type="button" class="btn-soft h-7 rounded-lg px-2 text-xs" @click="exitBatch">{{ t('note.batch_exit') }}</button>
       </div>
 
-      <!-- Grid 行优先布局（从左到右、从上到下）：原 columns 多列为列优先填充，
-           便签顺序视觉跳跃（右侧列空缺、后续跑到下一行）；items-start 保证同行卡片顶对齐、高度独立。
+      <!-- 置顶区分隔行：仅列表视图且存在置顶便签时显示（置顶卡片紧随其后）。
+           瀑布流（multi-column）下"占满整行"不再可行，移出网格容器独立成行 -->
+      <div v-if="view === 'list' && pinnedNotes.length" class="mb-3 flex items-center gap-2 text-xs text-ink-faint">
+        <svg class="h-3.5 w-3.5 text-gold" fill="currentColor" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>
+        {{ t('note.pinned_section', { n: pinnedNotes.length }) }}
+      </div>
+
+      <!-- 瀑布流布局（multi-column）：卡片高度不一，按列独立堆叠消除网格行的纵向空洞；
+           break-inside-avoid 保证卡片不被跨列截断（卡片自身 mb-4 提供纵向间距）。
            TransitionGroup（name=note → move 类 .note-move）：拖动重排时其余卡片 FLIP 让位/落位动画 -->
       <TransitionGroup
           ref="gridEl"
           tag="div"
           name="note"
-          class="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+          class="columns-1 gap-4 sm:columns-2 md:columns-3 lg:columns-4 xl:columns-5"
       >
-        <!-- 置顶区分隔行：仅列表视图且存在置顶便签时显示（置顶卡片紧随其后，同网格列对齐） -->
-        <div v-if="view === 'list' && pinnedNotes.length" key="pinned-header" class="col-span-full flex items-center gap-2 pb-1 text-xs text-ink-faint">
-          <svg class="h-3.5 w-3.5 text-gold" fill="currentColor" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>
-          {{ t('note.pinned_section', { n: pinnedNotes.length }) }}
-        </div>
         <StickyNoteItem
             v-for="(note, idx) in renderNotes"
             :key="note.id"
@@ -123,7 +125,7 @@
             @request-delete="onRequestDelete(note)"
             @color-change="changeNoteColor"
             @request-edit="editingId = note.id"
-            @finish-edit="editingId = null"
+            @finish-edit="onFinishEdit(note.id)"
             @select="onCardSelect(idx, $event)"
             @toggle-pin="togglePin"
             @toggle-checklist="toggleChecklist"
@@ -134,6 +136,7 @@
             @ai-organize="onAiOrganize"
             @copy-content="copyNoteContent"
             @to-todo="noteToTodo"
+            @context-menu="openNoteContextMenu"
             @toggle-batch-select="toggleBatchSelect(note.id, idx)"
             @drag-move="onNoteDragMove"
             @drag-drop="onNoteDragDrop"
@@ -168,6 +171,15 @@
         @cancel="cancelPurge"
     />
 
+    <!-- 便签右键菜单（功能颗粒度对齐 Clip）：卡片 @contextmenu 组装菜单项 -->
+    <ContextMenu
+        :visible="noteCtxVisible"
+        :x="noteCtxX"
+        :y="noteCtxY"
+        :items="noteCtxItems"
+        @close="noteCtxVisible = false"
+    />
+
   </div>
 </template>
 
@@ -178,6 +190,7 @@ import { useNoteColors, resolveNoteColor } from "~/composables/useNoteColors";
 import { writeText } from 'tauri-plugin-clipboard-api';
 import { clipToTodos } from '~/src/commands/local/dispatchClip';
 import DeleteConfirm from "~/components/common/DeleteConfirm.vue";
+import ContextMenu from "~/components/mainpage/ContextMenu.vue";
 import SearchInputBar from '~/components/common/SearchInputBar.vue';
 import clipboardService from '~/src/db/dbService'
 import { matchesSearch } from '~/src/core/db/sql'
@@ -306,6 +319,10 @@ function computeFinalList(dragId: string, x: number, y: number): StickyNote[] | 
   const sameZone = (n: StickyNote) => (n.pinned === 1) === (dragNote.pinned === 1)
   const grid = gridEl.value?.$el as HTMLElement | undefined
   if (!grid) return null
+  // 光标在网格容器外（拖向窗口边缘/外层钉桌区）不做重排预览：
+  // 此前"未命中任何卡 → 区末"的兜底会把拖动卡预览挪到区末——拖到外部区域却改变了原位置
+  const gridRect = grid.getBoundingClientRect()
+  if (x < gridRect.left || x >= gridRect.right || y < gridRect.top || y >= gridRect.bottom) return null
   // 全部卡片（除拖动卡）的布局矩形：offsetParent rect + offsetLeft/Top = 视口坐标（无 transform 干扰）
   const rectById = new Map<string, { left: number; top: number; right: number; bottom: number }>()
   for (const el of grid.querySelectorAll<HTMLElement>('[data-note-id]')) {
@@ -558,6 +575,57 @@ const onRequestDelete = async (note: StickyNote) => {
     console.error('删除便签失败:', e)
     showHint(t('note.delete_failed'), 'error')
   }
+}
+
+/** 编辑态退出（保存动画结束后回调）：仅当仍在编辑"该便签"才清 editingId。
+ *  正在编辑 A 时双击 B 已切换到 B 的编辑态，A 的保存动画回调晚到不能把 B 踢出编辑态——
+ *  此前无条件置 null 导致 B 的编辑被中断、编辑动画重置 */
+const onFinishEdit = (id: string) => {
+  if (editingId.value === id) editingId.value = null
+}
+
+// ===== 便签右键菜单：功能颗粒度对齐 Clip 右键菜单（复制/编辑/置顶/钉桌/AI 整理/
+//  转待办/更改配色/删除；回收站视图 = 恢复/彻底删除），复用通用 ContextMenu 组件 =====
+interface NoteCtxMenuItem {
+  label: string
+  danger?: boolean
+  action?: () => void
+  colorRow?: { colors: string[]; active?: string; pick: (color: string) => void }
+}
+const noteCtxVisible = ref(false)
+const noteCtxX = ref(0)
+const noteCtxY = ref(0)
+const noteCtxItems = ref<NoteCtxMenuItem[]>([])
+
+function openNoteContextMenu(note: StickyNote, e: MouseEvent) {
+  noteCtxX.value = e.clientX
+  noteCtxY.value = e.clientY
+  if (view.value === 'trash') {
+    noteCtxItems.value = [
+      { label: t('note.restore'), action: () => void restoreNote(note.id) },
+      { label: t('note.purge'), danger: true, action: () => onRequestPurge(note.id) },
+    ]
+  } else {
+    noteCtxItems.value = [
+      { label: t('note.copy_content'), action: () => void copyNoteContent(note.id) },
+      { label: t('common.edit'), action: () => { editingId.value = note.id } },
+      { label: note.pinned === 1 ? t('note.unpin') : t('note.pin'), action: () => void togglePin(note.id) },
+      { label: t('note.pin_desktop'), action: () => void pinToDesktop(note.id) },
+      { label: t('note.ai_summary'), action: () => void onAiOrganize(note.id, 'summary') },
+      { label: t('note.ai_extract'), action: () => void onAiOrganize(note.id, 'extract') },
+      { label: t('note.to_todo'), action: () => void noteToTodo(note.id) },
+      {
+        label: t('common.change_color'),
+        colorRow: {
+          colors: noteColors.value.map(c => c.color),
+          active: resolveNoteColor(note.color),
+          pick: (c) => void changeNoteColor(note.id, c),
+        },
+      },
+      { label: t('common.delete'), danger: true, action: () => void onRequestDelete(note) },
+    ]
+  }
+  noteCtxVisible.value = true
 }
 
 /** 回收站「彻底删除」请求：弹 DeleteConfirm 确认 */
