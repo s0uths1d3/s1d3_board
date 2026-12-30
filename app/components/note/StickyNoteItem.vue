@@ -301,7 +301,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { resolveNoteColor, adaptNoteColorToScheme, useNoteColors } from '~/composables/useNoteColors';
 import { useColorScheme } from '~/composables/useColorScheme';
 import { useI18n } from '~/composables/useI18n';
-import { ref, watch, nextTick, computed, onBeforeUnmount } from 'vue'
+import { ref, watch, nextTick, computed, onBeforeUnmount, onMounted } from 'vue'
 import type { Note } from '~/src/entities';
 import { bus } from '~/src/core/events';
 import { beginElementDrag, endElementDrag } from '~/src/core/dragState';
