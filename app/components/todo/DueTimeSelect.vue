@@ -104,6 +104,20 @@ const display = (iso: string): string => {
 
 const triggerDisplay = computed(() => display(props.modelValue))
 
+// ===== 截止时间膨胀动画：值变更时触发器弹性放大一下（设置/清除截止都有可见反馈） =====
+const duePop = ref(false)
+let duePopTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => props.modelValue, (v, old) => {
+  if (v === old) return
+  duePop.value = false
+  // 下一帧再挂类：保证连续变更时动画从头重放（同帧移除+添加不触发 restart）
+  requestAnimationFrame(() => {
+    duePop.value = true
+    if (duePopTimer) clearTimeout(duePopTimer)
+    duePopTimer = setTimeout(() => { duePop.value = false }, 480)
+  })
+})
+
 /** 列表项显示文本：有自定义名称则「名称 + 时间」，否则仅时间 */
 const labelOf = (iso: string): string => {
   const name = nameOf(iso)
@@ -513,7 +527,7 @@ onBeforeUnmount(() => {
     <label
       tabindex="0"
       class="flex w-full cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-accent bg-surface-field px-3 py-2 text-sm transition-colors duration-300 ease-soft focus:border-gold focus:outline-hidden"
-      :class="open ? 'border-gold' : ''"
+      :class="[open ? 'border-gold' : '', duePop ? 'due-pop' : '']"
       @click="open = !open"
       @keydown.enter.prevent="open = !open"
       @keydown.space.prevent="open = !open"
