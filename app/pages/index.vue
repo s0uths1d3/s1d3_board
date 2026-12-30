@@ -35,6 +35,7 @@ import { bus, type GlobalSearchJumpDetail } from "~/src/core/events";
 import { beginElementDrag, endElementDrag } from "~/src/core/dragState";
 import { SwitchTabCommand } from "~/src/commands/local/SwitchTabCommand";
 import { analyzeClipboardItemContent } from "~/src/commands/local/BubbleToggleCommand";
+import { resolveAnalysisText as aiResolveAnalysisText } from "~/src/commands/local/aiPairing";
 import { CLIP_SOURCE_LINK_TITLE, clipToNote, clipToTodos } from "~/src/commands/local/dispatchClip";
 import { useTooltipEnabled } from "~/composables/useTooltipEnabled";
 import { isTooltipWrapEnabled } from "~/composables/useTooltipWrap";
@@ -953,56 +954,20 @@ async function analyzeClipItem(item: ClipboardData) {
   void analyzeClipboardItemContent(text);
 }
 
-/** AI 分析的同源配对窗口：同一来源应用、创建时间相差不超过该窗口的条目视为同一条数据的两种格式 */
-const AI_PAIR_WINDOW_MS = 15_000;
-
-/**
- * AI 分析文本解析（Excel/图片格式兼容）：
- * Excel 复制（区域/表格）会同时向剪贴板写入位图与 HTML 文本（Explorer 复制表格文件时
- * 还会带上位图预览），入库后成为 image + text/html（或 files + image）多条独立条目。
- * AI 分析不再把两种格式当两条独立数据分析：
- * - text/html：直接分析本条（原行为不变）；
- * - image：关联同源文本条目（同来源应用 + 时间窗内，取时间最接近的一条）用其文本分析；
- * - files：仅表格类文件（xlsx/xls/csv）参与关联，其余文件类型不进入分析（返回 null）。
- * 优先在已加载列表内配对（零查询），查不到再按来源应用兜底查库。
- */
+/** AI 分析文本解析（Excel/图片格式兼容）：抽为纯函数（~/src/commands/local/aiPairing.ts），
+ *  已加载列表与兜底查库经 context 注入；兜底闭包内做 Tauri 环境守卫（非桌面容器不查库） */
 async function resolveAnalysisText(item: ClipboardData): Promise<string | null> {
-  const type = item.type ?? 'text';
-  if (type === 'text' || type === 'html') return item.content;
-  if (type === 'files') {
-    try {
-      const paths = JSON.parse(item.content) as unknown;
-      const names = Array.isArray(paths) ? paths.map(String) : [];
-      if (!names.some(p => /\.(xlsx|xls|csv)$/i.test(p))) return null;
-    } catch { return null; }
-  }
-  const srcApp = item.source_app || '';
-  const ts = parseInt(item.created_at) || 0;
-  const newerFirst = (a: ClipboardData, b: ClipboardData) =>
-    Math.abs((parseInt(a.created_at) || 0) - ts) - Math.abs((parseInt(b.created_at) || 0) - ts);
-  // 1) 已加载列表内配对（零查询）
-  const inList = data.value
-    .filter((it: ClipboardData) => (it.type === 'text' || it.type === 'html')
-      && (!srcApp || it.source_app === srcApp)
-      && Math.abs((parseInt(it.created_at) || 0) - ts) <= AI_PAIR_WINDOW_MS)
-    .sort(newerFirst)[0];
-  if (inList?.content) return inList.content;
-  // 2) 兜底查库：同来源应用的最近文本条目（时间窗内）
-  if (!isTauri() || !srcApp) return null;
-  try {
-    const rows = await clipboardService.fetchClipboardData(
-      // 'text' 类型限定同时覆盖 text 与 html（仓储层 type IN ('text','html')）
-      { value: { searchContent: '', sourceApp: srcApp, types: ['text'] } },
-      { offset: 0, limit: 20 },
-    );
-    const hit = rows
-      .filter(it => Math.abs((parseInt(it.created_at) || 0) - ts) <= AI_PAIR_WINDOW_MS)
-      .sort(newerFirst)[0];
-    return hit?.content ?? null;
-  } catch (e) {
-    console.error('AI 同源文本配对查询失败:', e);
-    return null;
-  }
+  return aiResolveAnalysisText(item, {
+    list: data.value,
+    fetchTextsBySource: (sourceApp: string) => {
+      if (!isTauri()) return Promise.resolve([]);
+      return clipboardService.fetchClipboardData(
+        // 'text' 类型限定同时覆盖 text 与 html（仓储层 type IN ('text','html')）
+        { value: { searchContent: '', sourceApp, types: ['text'] } },
+        { offset: 0, limit: 20 },
+      );
+    },
+  });
 }
 
 /** 右键判定进行中的目标项：异步判定回填菜单前校验菜单未被关闭/切换到其他项 */
