@@ -103,6 +103,9 @@ function showImage(newIndex: number) {
   currentIndex.value = (newIndex + images.value.length) % images.value.length;
   const img = images.value[currentIndex.value];
   if (img) imgSrc.value = img;
+  // 切换图片重置旋转视角：此前上一张的旋转角度会残留到下一张（配合旧 naturalWidth
+  // 计算的适配比例也是错的，加载完成后才被纠正）——观感即"旋转角度计算异常"
+  rotation.value = 0;
   applyFit();
 }
 
@@ -128,6 +131,7 @@ function applyPayload(payload: unknown) {
     if (img) {
       imgSrc.value = img;
       loading.value = false;
+      rotation.value = 0; // 新载荷重置旋转视角（同 showImage）
       applyFit();
     }
   } else if (typeof p === 'string') {
@@ -136,6 +140,7 @@ function applyPayload(payload: unknown) {
     currentIndex.value = 0;
     imgSrc.value = p;
     loading.value = false;
+    rotation.value = 0;
   }
 }
 
@@ -146,9 +151,14 @@ let dragStartX = 0;
 let dragStartY = 0;
 let dragOriginX = 0;
 let dragOriginY = 0;
+/** 按下未确认：悬停/单击场景不进入拖拽态（此前 pointerdown 即 isDragging=true，
+ *  no-transition 与 grab 光标随按下立即出现——hover 状态下交互异常的来源） */
+let pressPending = false;
+/** 位移超过该阈值才认定为拖拽平移（悬停单击/双击缩放不误触） */
+const PDRAG_THRESHOLD = 3;
 
 function onPointerDown(e: PointerEvent) {
-  isDragging.value = true;
+  pressPending = true;
   dragStartX = e.clientX;
   dragStartY = e.clientY;
   dragOriginX = offsetX.value;
@@ -157,12 +167,18 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  if (pressPending) {
+    if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) < PDRAG_THRESHOLD) return;
+    pressPending = false;
+    isDragging.value = true;
+  }
   if (!isDragging.value) return;
   offsetX.value = dragOriginX + e.clientX - dragStartX;
   offsetY.value = dragOriginY + e.clientY - dragStartY;
 }
 
 function onPointerUp(e: PointerEvent) {
+  pressPending = false;
   if (!isDragging.value) return;
   isDragging.value = false;
   try {
